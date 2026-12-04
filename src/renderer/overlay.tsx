@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { defaults, type Pose, type View } from '../shared/model'
 import { createProps } from './props'
+import { shadeMouthInterior } from './mouth'
 
 const loops = new Set<Pose>(['Idle', 'Walk', 'Run', 'Sit', 'Sleep'])
 const initial: View = { pose: 'Idle', facing: 1, cursor: { x: -1, y: -1 }, settings: defaults, visible: false, battery: false, reacting: false }
@@ -247,6 +248,7 @@ export function Overlay() {
       model.position.x = .057
       pivot.add(model)
       props.attach(model)
+      shadeMouthInterior(model)
       mixer = new THREE.AnimationMixer(model)
       head = model.getObjectByName('Head')
       for (const clip of loaded.animations) clips.set(clip.name, clip)

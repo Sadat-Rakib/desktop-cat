@@ -48,7 +48,7 @@ export function settingsFrom(input: unknown): Settings {
   return safe
 }
 export type Action = 'pet' | 'feed' | 'water' | 'play' | 'wave' | 'sleep' | 'pin' | 'roam'
-export type Pose = 'Idle' | 'Walk' | 'Run' | 'Turn' | 'Jump' | 'Land' | 'Sit' | 'Lie' | 'Sleep' | 'Stretch' | 'Yawn' | 'Groom' | 'Tail' | 'Wave' | 'Pet' | 'Tilt' | 'Happy' | 'Eat' | 'Drink' | 'Play' | 'Stand' | 'Wake' | 'SitDown'
+export type Pose = 'Idle' | 'Walk' | 'Run' | 'Turn' | 'Jump' | 'Land' | 'Sit' | 'Lie' | 'Sleep' | 'Stretch' | 'Yawn' | 'Groom' | 'Tail' | 'Wave' | 'Pet' | 'Tilt' | 'Happy' | 'Eat' | 'Drink' | 'Play' | 'Stand' | 'Wake' | 'SitDown' | 'PetSit' | 'PetLie'
 export type Point = { x: number; y: number }
 export type Task = { id: string; text: string; due: number }
 export type Notice = { id: string; text: string; due: number }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createProps } from '../src/renderer/props'
+import { shadeMouthInterior } from '../src/renderer/mouth'
 
 const host = document.getElementById('cat')!
 const loading = document.getElementById('loading')!
@@ -11,8 +12,8 @@ const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-act]')]
 
 const loops = new Set(['Idle', 'Walk', 'Sit', 'Sleep'])
 const holds: Record<string, number> = { Sit: 6, Sleep: 7, Walk: 3.2 }
-const after: Record<string, string> = { SitDown: 'Sit', Sit: 'Stand', Lie: 'Sleep', Sleep: 'Wake', Jump: 'Land' }
-const seated = new Set(['SitDown', 'Sit']), asleep = new Set(['Lie', 'Sleep'])
+const after: Record<string, string> = { SitDown: 'Sit', Sit: 'Stand', Lie: 'Sleep', Sleep: 'Wake', Jump: 'Land', PetSit: 'Sit', PetLie: 'Sleep' }
+const seated = new Set(['SitDown', 'Sit', 'PetSit']), asleep = new Set(['Lie', 'Sleep', 'PetLie'])
 const whims = ['Tail', 'Tilt', 'SitDown', 'Groom', 'Yawn', 'Stretch', 'Walk', 'Happy', 'Walk']
 const WALK_SPEED = 0.2419 // metres per second at the planted paw; matches assets/processed/clips.json
 
@@ -82,12 +83,14 @@ function play(name: string) {
   pose = name
   poseTime = 0
   idleFor = 0
-  for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.act === name || (b.dataset.act === 'SitDown' && name === 'Sit') || (b.dataset.act === 'Lie' && name === 'Sleep')))
+  for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.act === name || (b.dataset.act === 'SitDown' && name === 'Sit') || (b.dataset.act === 'Pet' && name.startsWith('Pet')) || (b.dataset.act === 'Lie' && name === 'Sleep')))
 }
 
 /** Ask for an action, getting up first if the cat is sitting or asleep. */
 function request(name: string) {
   if (name === pose) return
+  if (name === 'Pet' && seated.has(pose)) { play('PetSit'); return }   // stroked where it sits or sleeps
+  if (name === 'Pet' && asleep.has(pose)) { play('PetLie'); return }
   if (seated.has(pose) && !seated.has(name)) { queued = name; play('Stand'); return }
   if (asleep.has(pose) && !asleep.has(name)) { queued = name; play('Wake'); return }
   if (name === 'Walk') {
@@ -152,6 +155,7 @@ new GLTFLoader().load('./cat.glb', gltf => {
   model.position.x = -.05
   pivot.add(model)
   props.attach(model)
+  shadeMouthInterior(model)
   mixer = new THREE.AnimationMixer(model)
   for (const clip of gltf.animations) clips.set(clip.name, clip)
   loading.remove()

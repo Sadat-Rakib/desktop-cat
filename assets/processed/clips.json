@@ -22,7 +22,9 @@
     "Happy": 3000,
     "Eat": 6000,
     "Drink": 5000,
-    "Play": 6000
+    "Play": 6000,
+    "PetSit": 3000,
+    "PetLie": 3000
   },
   "loops": [
     "Idle",

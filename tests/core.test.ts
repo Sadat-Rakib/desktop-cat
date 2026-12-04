@@ -98,7 +98,7 @@ it('packages the supplied textured mesh, skeleton, and all required actions in a
   expect(model.skins[0].joints).toHaveLength(38)
   const names = model.nodes.map((node: { name: string }) => node.name)
   expect(names).toEqual(expect.arrayContaining(['Toy', 'Bowl', 'Head']))
-  const inventory = Object.keys({ Idle:1, Walk:1, Run:1, Turn:1, Jump:1, Land:1, Sit:1, Lie:1, Sleep:1, Stretch:1, Yawn:1, Groom:1, Tail:1, Wave:1, Pet:1, Tilt:1, Happy:1, Eat:1, Drink:1, Play:1, Stand:1, Wake:1, SitDown:1 }).sort()
+  const inventory = Object.keys({ Idle:1, Walk:1, Run:1, Turn:1, Jump:1, Land:1, Sit:1, Lie:1, Sleep:1, Stretch:1, Yawn:1, Groom:1, Tail:1, Wave:1, Pet:1, Tilt:1, Happy:1, Eat:1, Drink:1, Play:1, Stand:1, Wake:1, SitDown:1, PetSit:1, PetLie:1 }).sort()
   expect(model.animations.map((clip: { name: string }) => clip.name).sort()).toEqual(inventory)
   for (const clip of model.animations) expect(clip.channels.length).toBeGreaterThanOrEqual(27)
 })

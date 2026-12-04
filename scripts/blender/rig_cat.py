@@ -255,11 +255,28 @@ def face_is_jaw(f):
         return f.normal.z > 0
     return sum(sides) / len(sides) < 0
 bm.normal_update()
-is_jaw = {f.index: face_is_jaw(f) for f in bm.faces}
-cut = [e for e in bm.edges if len(e.link_faces) == 2 and is_jaw[e.link_faces[0].index] != is_jaw[e.link_faces[1].index]
+# The slit's inner surfaces (thin horizontal flaps between the lips) would hang as ragged strips once the
+# mouth opens. Remove them so the opening edge is the outer lip line, and the mouth interior fills it.
+slit = [f for f in bm.faces if in_mouth(f.calc_center_median()) and abs(f.normal.z) > .45
+        and max(abs(lip_side(v.co)) for v in f.verts) < .0012]
+jaw_faces = {f for f in bm.faces if f not in slit and face_is_jaw(f)}
+bmesh.ops.delete(bm, geom=slit, context="FACES_ONLY")
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_edges], context="VERTS")
+cut = [e for e in bm.edges if len(e.link_faces) == 2 and (e.link_faces[0] in jaw_faces) != (e.link_faces[1] in jaw_faces)
        and all(in_mouth(v.co) for v in e.verts)]
-jaw_faces = {f for f in bm.faces if is_jaw[f.index]}
 bmesh.ops.split_edges(bm, edges=cut)
+# Smooth the ragged lip edges along themselves (both lips the same way, so they still meet when closed).
+for _ in range(6):
+    moved = {}
+    for v in bm.verts:
+        if not (v.is_boundary and in_mouth(v.co)):
+            continue
+        ring = [e.other_vert(v) for e in v.link_edges if e.is_boundary]
+        if len(ring) == 2:
+            moved[v] = v.co * .5 + (ring[0].co + ring[1].co) * .25
+    for v, co in moved.items():
+        v.co = co
+print("SLIT removed", len(slit), "faces", flush=True)
 bm.verts.index_update()
 for v in bm.verts:
     # Everything in the mouth area belongs wholly to the head or wholly to the jaw, by its faces.
@@ -369,7 +386,7 @@ def cavity(bm):
     bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=1)
     for v in bm.verts:
         x, y, z = v.co
-        v.co = MOUTH_C + Vector((x * (.0135 + .0030 * max(0., y)), y * .0180, z * .0040))
+        v.co = MOUTH_C + Vector((x * (.0185 + .0040 * max(0., y)), y * .0185, z * .0040))
 def cavity_groups(co):
     t = min(1, max(0, (co.z - MOUTH_C.z) / .002 + .5))
     return {"Head": t, "Jaw": 1 - t}
@@ -395,6 +412,26 @@ bpy.context.view_layer.objects.active = rig
 sys.path.insert(0, str(Path(__file__).parent))
 from animate_cat import animate
 animate(rig, rest, parents, legs, scene)
+# Skin at the mouth corners stretches hugely when the jaw opens wide and would show as pale streaks.
+# Give the faces that stretch most during the yawn the dark lip-edge colour instead of fur.
+lining = flat_material("Lip2", (.045, .030, .030), .55)     # cats' lip edges are near black
+body.data.materials.append(lining)
+lining_index = len(body.data.materials) - 1
+rest_area = [f.area for f in body.data.polygons]
+rig.animation_data.action = bpy.data.actions["Yawn"]
+scene.frame_set(36)
+evaluated = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+stretched = 0
+for face, open_face in zip(body.data.polygons, evaluated.polygons):
+    co = face.center
+    if co.y < -.10 and .29 < co.z < .33 and abs(co.x - .188) < .04 and open_face.area > 4 * face.area + 1e-8 and (
+            abs(face.normal.z) > .5 or face.normal.x * (co.x - .188) < 0):     # hidden in the lip crease at rest
+        face.material_index = lining_index
+        stretched += 1
+body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
+rig.animation_data.action = None
+scene.frame_set(0)
+print("MOUTH LINING faces", stretched, flush=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "assets/processed/cat-rig.blend"))
 bpy.ops.export_scene.gltf(
     filepath=str(ROOT / "assets/processed/cat.glb"), export_format="GLB",

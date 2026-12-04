@@ -30,7 +30,7 @@ CLIPS = {
     "Jump": 1.25, "Land": .6, "Sit": 6.0, "SitDown": 1.2, "Stand": 1.0,
     "Lie": 2.2, "Sleep": 6.0, "Wake": 1.8, "Stretch": 3.6, "Yawn": 2.6,
     "Groom": 5.4, "Tail": 3.0, "Wave": 3.0, "Pet": 3.0, "Tilt": 2.0,
-    "Happy": 3.0, "Eat": 6.0, "Drink": 5.0, "Play": 6.0,
+    "Happy": 3.0, "Eat": 6.0, "Drink": 5.0, "Play": 6.0, "PetSit": 3.0, "PetLie": 3.0,
 }
 LOOPS = {"Idle", "Walk", "Run", "Sit", "Sleep"}
 BOWL = Vector((.262, -.010, 0))      # food/water bowl centre, under the crouched mouth
@@ -370,26 +370,48 @@ def clip_pose(name, t):
         p = seq(t, [(0, STAND), (.4, shift), (.9, raised), (2.2, raised), (2.6, shift), (3.0, STAND)])
         waving = window(t, .9, 1.0, 2.1, 2.2)
         return add(p, FR_paw=-.55 * waving * (.5 + .5 * sin(TAU * t * 2.4)), FR_y=.012 * waving * sin(TAU * t * 2.4))
+    if name in ("PetSit", "PetLie"):
+        # Stroked while sitting or lying: the cat stays put, lifts its head into the hand, rubs its cheek
+        # side to side with half-closed eyes and slow-blinks. Ends exactly where it started.
+        base = SIT if name == "PetSit" else SPHINX
+        lean = pose(base, neck_pitch=base["neck_pitch"] + .18, head_nod=base["head_nod"] - .28,
+                    head_roll=base["head_roll"] + .10, lid_L=.55, lid_R=.55, ear_out=.22, ear_back=.08)
+        p = seq(t, [(0, base), (.6, lean), (2.4, lean), (3.0, base)])
+        rub = window(t, .6, .9, 2.1, 2.4)
+        r = sin(TAU * (t - .6) * .55)
+        p = add(p, head_yaw=.22 * rub * r, head_roll=.20 * rub * r, neck_yaw=.10 * rub * r)
+        slow = window(t, 1.2, 1.45, 1.9, 2.15)
+        p = add(p, lid_L=.40 * slow, lid_R=.40 * slow)
+        return add(p, tail_wave=.03 * window(t, .6, 1.0, 2.2, 2.6), tail_phase=TAU * t * .6)
     if name == "Pet":
-        lean = pose(STAND, root_z=.006, spine_pitch=.06, chest_pitch=-.02, pelvis_pitch=.06,
-                    head_nod=-.18, head_roll=.25, neck_pitch=.12, lid_L=.65, lid_R=.65, ear_out=.18,
-                    tail_pitch=1.15, tail_bend=-.02, tail_tip=.25)
-        p = seq(t, [(0, STAND), (.5, lean), (2.4, lean), (3.0, STAND)])
-        rub = window(t, .5, .7, 2.2, 2.4)
-        p = add(p, head_roll=.12 * rub * sin(TAU * t * .8), root_x=.005 * rub * sin(TAU * t * .8))
-        return add(p, tail_wave=.06 * rub, tail_phase=TAU * t * 7)     # happy tail quiver
+        # Affection, the way real cats take a stroke: feet stay planted, the head pushes up into the hand,
+        # then slow cheek rubs side to side with half-closed eyes, ears relaxed, and the tail held up with
+        # its tip curled over, swaying slowly. Nothing fast, nothing leaves the ground.
+        lean = pose(STAND, root_x=.006, root_pitch=-.03, spine_pitch=.03, chest_pitch=.02,
+                    neck_pitch=.20, head_nod=-.30, head_roll=.10, lid_L=.55, lid_R=.55,
+                    ear_out=.22, ear_back=.08, tail_pitch=1.25, tail_bend=-.02, tail_sweep=.0, tail_tip=.55)
+        p = seq(t, [(0, STAND), (.6, lean), (2.4, lean), (3.0, STAND)])
+        rub = window(t, .6, .9, 2.1, 2.4)
+        r = sin(TAU * (t - .6) * .55)                      # one slow rub to each side over ~1.8 s
+        p = add(p, head_yaw=.22 * rub * r, head_roll=.20 * rub * r, neck_yaw=.10 * rub * r,
+                root_y=-.004 * rub * r, root_roll=.025 * rub * r, chest_pitch=.015 * rub * abs(r))
+        slow = window(t, 1.2, 1.45, 1.9, 2.15)             # the slow blink of a content cat
+        p = add(p, lid_L=.40 * slow, lid_R=.40 * slow)
+        return add(p, tail_wave=.035 * window(t, .6, 1.0, 2.2, 2.6), tail_phase=TAU * t * .7)
     if name == "Tilt":
         tilt = pose(STAND, head_roll=.42, head_yaw=-.08, head_nod=-.06, ear_back=-.12, neck_pitch=.06)
         return seq(t, [(0, STAND), (.35, tilt), (1.4, tilt), (2.0, STAND)])
     if name == "Happy":
-        glad = pose(STAND, tail_pitch=1.2, tail_bend=-.03, tail_tip=.35, head_nod=-.1, ear_out=-.05, spine_pitch=.03)
-        p = seq(t, [(0, STAND), (.4, glad), (2.5, glad), (3.0, STAND)])
-        knead = window(t, .5, .7, 2.3, 2.5)
-        p = add(p, FL_z=.018 * knead * max(0, sin(TAU * t * 1.6)), FR_z=.018 * knead * max(0, -sin(TAU * t * 1.6)),
-                FL_paw=-.4 * knead * max(0, sin(TAU * t * 1.6)), FR_paw=-.4 * knead * max(0, -sin(TAU * t * 1.6)),
-                root_roll=.02 * knead * sin(TAU * t * 1.6), tail_wave=.05 * knead, tail_phase=TAU * t * 6)
-        slow = window(t, 1.0, 1.25, 1.7, 2.0)
-        return add(p, lid_L=.85 * slow, lid_R=.85 * slow)
+        # Content after a stroke: tail straight up with a hooked tip, a slow blink, a gentle head-bunt into
+        # the air and a lazy tail-tip sway. Paws stay on the floor.
+        glad = pose(STAND, tail_pitch=1.30, tail_bend=-.03, tail_tip=.60, head_nod=-.12, neck_pitch=.06,
+                    ear_out=.12, spine_pitch=.02, lid_L=.25, lid_R=.25)
+        p = seq(t, [(0, STAND), (.5, glad), (2.4, glad), (3.0, STAND)])
+        bunt = window(t, .7, 1.0, 1.4, 1.7)
+        p = add(p, head_nod=-.10 * bunt, head_roll=.15 * bunt, neck_pitch=.06 * bunt)
+        slow = window(t, 1.6, 1.85, 2.2, 2.45)
+        p = add(p, lid_L=.65 * slow, lid_R=.65 * slow)
+        return add(p, tail_wave=.04 * window(t, .5, .9, 2.3, 2.7), tail_phase=TAU * t * .6)
     if name == "Eat":
         # Crouched over the bowl: pick up food, lift and tilt the head to chew on the side, lick the lips.
         p = seq(t, [(0, STAND), (.7, CROUCH), (5.2, CROUCH), (6.0, STAND)])
@@ -407,12 +429,12 @@ def clip_pose(name, t):
         return add(p, tail_tip=.3 * pulse(t, 2.8, .3), ear_out=.1 * eating)
     if name == "Drink":
         # Lapping: the tongue flicks out, curls its tip under to touch the water and pulls back up, four times a second.
-        sip = pose(CROUCH, neck_pitch=-1.02, head_nod=1.18, root_z=-.11)
+        sip = pose(CROUCH, neck_pitch=-.92, head_nod=1.14, root_z=-.11)   # muzzle just above the water
         p = seq(t, [(0, STAND), (.7, sip), (4.3, sip), (5.0, STAND)])
         lap = window(t, .8, .9, 4.1, 4.3)
         w = TAU * t * 4
         p = add(p, head_nod=.04 * lap * sin(w + .6), neck_pitch=.03 * lap * sin(w - .5),
-                jaw=lap * (.10 + .06 * sin(w)), tongue_out=lap * (.75 + .45 * sin(w)), tongue_curl=lap * (.55 + .35 * sin(w + 1)))
+                jaw=lap * (.12 + .06 * sin(w)), tongue_out=lap * (1.10 + .40 * sin(w)), tongue_curl=lap * (.55 + .40 * sin(w + 1)))
         p = blink(p, t, [2.4])
         lip = window(t, 4.3, 4.45, 4.7, 4.85)
         return add(p, tail_tip=.3 * pulse(t, 3.1, .3), tongue_out=.7 * lip, jaw=.08 * lip)

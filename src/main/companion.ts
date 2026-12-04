@@ -10,11 +10,11 @@ import type { Storage } from './storage'
 const clipLengths: Partial<Record<Pose, number>> = {
   Turn: 700, Jump: 1250, Land: 600, SitDown: 1200, Lie: 2200, Stand: 1000, Wake: 1800,
   Stretch: 3600, Yawn: 2600, Groom: 5400, Play: 6000, Eat: 6000, Drink: 5000,
-  Tail: 3000, Tilt: 2000, Happy: 3000, Wave: 3000, Pet: 3000,
+  Tail: 3000, Tilt: 2000, Happy: 3000, Wave: 3000, Pet: 3000, PetSit: 3000, PetLie: 3000,
 }
 // Stance speed of each gait in model metres per second, so planted paws do not skate.
 const gaitSpeed = { Walk: 0.2419, Run: 0.8013 }
-const nextPose: Partial<Record<Pose, Pose>> = { Jump: 'Land', SitDown: 'Sit', Lie: 'Sleep' }
+const nextPose: Partial<Record<Pose, Pose>> = { Jump: 'Land', SitDown: 'Sit', Lie: 'Sleep', PetSit: 'Sit', PetLie: 'Sleep' }
 
 export class Companion {
   private pose: Pose = 'Idle'
@@ -164,7 +164,10 @@ export class Companion {
     this.dayStats(Date.now())
     this.save.stats.interactions++
     this.reactedUntil = Date.now() + 900
-    this.setPose(actions[action].pose, actions[action].seconds * 1000)
+    // A sitting or sleeping cat is stroked where it is, instead of popping up to stand.
+    const seated = ['Sit', 'SitDown', 'PetSit'].includes(this.pose), lying = ['Lie', 'Sleep', 'PetLie'].includes(this.pose)
+    const pose = action === 'pet' && seated ? 'PetSit' : action === 'pet' && lying ? 'PetLie' : actions[action].pose
+    this.setPose(pose, pose === actions[action].pose ? actions[action].seconds * 1000 : undefined)
     this.storage.queue()
     this.changed()
     this.publish()
