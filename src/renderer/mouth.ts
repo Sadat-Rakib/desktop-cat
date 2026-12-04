@@ -5,8 +5,9 @@ import * as THREE from 'three'
 // - Skin at the mouth corners that stretches when the jaw opens (tagged per vertex in Blender as
 //   _LIPCORNER) turns a cat's near-black lip colour, but only as the jaw opens, so a closed mouth
 //   shows plain fur with no specks.
+// - The lip edges themselves (_LIPLINE) are always near black, as on a real cat.
 // Positions are the mesh's bind pose in glTF space (Y up, Z = Blender -Y).
-const MOUTH_MIN = 'vec3(0.155, 0.283, 0.095)'
+const MOUTH_MIN = 'vec3(0.155, 0.3005, 0.095)' // floor at the lower lip: chin folds below it are not mouth
 const MOUTH_MAX = 'vec3(0.222, 0.338, 0.168)'
 
 export function shadeMouth(root: THREE.Object3D) {
@@ -17,23 +18,31 @@ export function shadeMouth(root: THREE.Object3D) {
   const done = new Set<THREE.Material>()
   root.traverse(part => {
     if (!(part instanceof THREE.SkinnedMesh) || !(part.name.startsWith('G-chest001') || part.parent?.name === 'G-chest001')) return
-    const tagged = part.geometry.getAttribute('_lipcorner')
-    part.geometry.setAttribute('lipCorner', tagged ?? new THREE.Float32BufferAttribute(new Float32Array(part.geometry.getAttribute('position').count), 1))
+    const count = part.geometry.getAttribute('position').count
+    const tag = (from: string, to: string) =>
+      part.geometry.setAttribute(to, part.geometry.getAttribute(from) ?? new THREE.Float32BufferAttribute(new Float32Array(count), 1))
+    tag('_lipcorner', 'lipCorner')
+    tag('_lipline', 'lipLine')
     for (const material of Array.isArray(part.material) ? part.material : [part.material]) {
       if (done.has(material) || !(material instanceof THREE.MeshStandardMaterial)) continue
       done.add(material)
       material.onBeforeCompile = shader => {
         shader.uniforms.jawOpen = jawOpen
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float lipCorner;\nvarying float vLipCorner;\nvarying vec3 vBindPosition;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBindPosition = position;\nvLipCorner = lipCorner;')
+          .replace('#include <common>', '#include <common>\nattribute float lipCorner;\nattribute float lipLine;\nvarying float vLipCorner;\nvarying float vLipLine;\nvarying vec3 vBindPosition;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBindPosition = position;\nvLipCorner = lipCorner;\nvLipLine = lipLine;')
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float jawOpen;\nvarying float vLipCorner;\nvarying vec3 vBindPosition;')
+          .replace('#include <common>', '#include <common>\nuniform float jawOpen;\nvarying float vLipCorner;\nvarying float vLipLine;\nvarying vec3 vBindPosition;')
           .replace('#include <map_fragment>', `#include <map_fragment>
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.03, 0.03), clamp(vLipCorner * jawOpen, 0.0, 1.0));
+float mouthDark = clamp(max(vLipCorner * jawOpen, vLipLine), 0.0, 1.0);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.03, 0.03), mouthDark);
 if (!gl_FrontFacing && all(greaterThan(vBindPosition, ${MOUTH_MIN})) && all(lessThan(vBindPosition, ${MOUTH_MAX}))) {
   diffuseColor.rgb = mix(vec3(0.035, 0.025, 0.025), vec3(0.30, 0.075, 0.09), jawOpen);
+  mouthDark = 1.0 - jawOpen;
 }`)
+          // Dark lip skin and the closed mouth's inside must not catch specular glints either: on a dark
+          // surface those read as light specks in the lip gap.
+          .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.85 * mouthDark;\n#include <opaque_fragment>')
       }
       material.customProgramCacheKey = () => 'cat-mouth'
       material.needsUpdate = true
@@ -49,6 +58,7 @@ if (!gl_FrontFacing && all(greaterThan(vBindPosition, ${MOUTH_MIN})) && all(less
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float jawOpen;')
         .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.1, 1.0, jawOpen);')
+        .replace('#include <opaque_fragment>', 'outgoingLight *= mix(0.12, 1.0, jawOpen);\n#include <opaque_fragment>')
     }
     material.customProgramCacheKey = () => 'cat-mouth-cavity'
     material.needsUpdate = true

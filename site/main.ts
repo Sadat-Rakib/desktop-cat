@@ -208,6 +208,25 @@ if (new URLSearchParams(location.search).has('debug')) {
       renderer.render(scene, camera)
     },
     frozen: () => freeze,
+    /** What lies under normalised device coordinates (x, y): part, face corners in bind space, and lip tags. */
+    pick(x: number, y: number) {
+      ray.setFromCamera(new THREE.Vector2(x, y), camera)
+      return ray.intersectObjects(pivot.children, true).slice(0, 4).map(hit => {
+        const geometry = (hit.object as THREE.Mesh).geometry
+        const position = geometry.getAttribute('position'), line = geometry.getAttribute('lipLine')
+        const corners = hit.face ? [hit.face.a, hit.face.b, hit.face.c] : []
+        return {
+          part: hit.object.name, distance: +hit.distance.toFixed(4), front: hit.face ? hit.face.normal.z : null,
+          corners: corners.map(i => [i, +position.getX(i).toFixed(4), +position.getY(i).toFixed(4), +position.getZ(i).toFixed(4), line ? +line.getX(i).toFixed(2) : null]),
+        }
+      })
+    },
+    /** Hide (or show again) every object whose name starts with one of `prefixes`, to find which part is which. */
+    hide(prefixes: string[], hidden = true) {
+      pivot.traverse(o => { if (prefixes.some(p => o.name.startsWith(p))) o.visible = !hidden })
+      return prefixes
+    },
+    names: () => { const n: string[] = []; pivot.traverse(o => { if (o instanceof THREE.Mesh) n.push(`${o.name}|${o.parent?.name}`) }); return n },
     /** Render a labelled grid: specs are [clip, t, azimuth, elevation, zoom, x, y, z]. */
     sheet(specs: [string, number, number?, number?, number?, number?, number?, number?][], cols = 4, cw = 300, ch = 230) {
       const rows = Math.ceil(specs.length / cols)

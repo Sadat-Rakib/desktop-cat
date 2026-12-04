@@ -3,7 +3,7 @@ import type { Action, Pet, Pose, Settings } from './model'
 const cap = (v: number) => Math.max(0, Math.min(100, v))
 export const actions: Record<Exclude<Action, 'pin' | 'roam'>, { pose: Pose; seconds: number }> = {
   pet: { pose: 'Pet', seconds: 3 }, feed: { pose: 'Eat', seconds: 6 }, water: { pose: 'Drink', seconds: 5 },
-  play: { pose: 'Play', seconds: 6 }, wave: { pose: 'Wave', seconds: 3 }, sleep: { pose: 'Lie', seconds: 2.2 },
+  play: { pose: 'Play', seconds: 6 }, wave: { pose: 'Wave', seconds: 3 }, sit: { pose: 'SitDown', seconds: 1.2 }, sleep: { pose: 'Lie', seconds: 2.2 },
 }
 export function updatePet(pet: Pet, minutes: number, sleeping: boolean, action?: Action): Pet {
   const hunger = cap(pet.hunger + minutes * 0.08 - (action === 'feed' ? 28 : 0))

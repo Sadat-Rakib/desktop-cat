@@ -166,7 +166,7 @@ export class Companion {
     this.reactedUntil = Date.now() + 900
     // A sitting or sleeping cat is stroked where it is, instead of popping up to stand.
     const seated = ['Sit', 'SitDown', 'PetSit'].includes(this.pose), lying = ['Lie', 'Sleep', 'PetLie'].includes(this.pose)
-    const pose = action === 'pet' && seated ? 'PetSit' : action === 'pet' && lying ? 'PetLie' : actions[action].pose
+    const pose = action === 'pet' && seated ? 'PetSit' : action === 'pet' && lying ? 'PetLie' : action === 'sit' && seated ? 'Sit' : actions[action].pose
     this.setPose(pose, pose === actions[action].pose ? actions[action].seconds * 1000 : undefined)
     this.storage.queue()
     this.changed()

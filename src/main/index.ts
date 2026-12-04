@@ -26,7 +26,7 @@ const preload = join(__dirname, '../preload/index.cjs')
 const assets = (name: string) => app.isPackaged ? join(process.resourcesPath, name) :
   name === 'cat.glb' ? join(app.getAppPath(), 'assets', 'processed', name) : join(app.getAppPath(), 'build', name)
 const preferences = { preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true }
-const titles: [string, Action][] = [['Pet', 'pet'], ['Feed', 'feed'], ['Give water', 'water'], ['Play', 'play'], ['Wave', 'wave'], ['Sleep', 'sleep'], ['Stay here', 'pin'], ['Resume roaming', 'roam']]
+const titles: [string, Action][] = [['Pet', 'pet'], ['Feed', 'feed'], ['Give water', 'water'], ['Play', 'play'], ['Wave', 'wave'], ['Sit', 'sit'], ['Sleep', 'sleep'], ['Stay here', 'pin'], ['Resume roaming', 'roam']]
 const actionNames = new Set<string>([...Object.keys(actions), 'pin', 'roam'])
 
 function dashboard(): Dashboard {

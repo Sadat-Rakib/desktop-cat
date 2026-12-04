@@ -237,11 +237,8 @@ lip_jaw, lip_head = set(), set()
 body = next(o for o in meshes if o.name == "G-chest001")
 bm = bmesh.new()
 bm.from_mesh(body.data)
-def in_mouth(co):
-    depth = max(0., co.y + .150)
-    return co.y < -.122 and .298 < co.z < .324 and abs(co.x - .188) < .015 + .38 * depth
-def lip_side(co):                                   # signed distance from the gape plane used by jaw_weight
-    return co.z - (.3122 - .05 * max(0., co.y + .150))
+sys.path.insert(0, str(Path(__file__).parent))
+from lips import in_mouth, lip_side, tag_lip_line
 # Slice the muzzle cleanly along the gape plane, then open the slice.
 region = [f for f in bm.faces if all(in_mouth(v.co) for v in f.verts)]
 bmesh.ops.bisect_plane(bm, geom=list({*region, *(e for f in region for e in f.edges), *(v for f in region for v in f.verts)}),
@@ -432,6 +429,7 @@ for face, open_face in zip(body.data.polygons, evaluated.polygons):
 body.evaluated_get(depsgraph).to_mesh_clear()
 attribute = body.data.attributes.new("_LIPCORNER", "FLOAT", "POINT")
 attribute.data.foreach_set("value", corner)
+print("LIP LINE verts", tag_lip_line(body), flush=True)
 rig.animation_data.action = None
 scene.frame_set(0)
 print("MOUTH LINING faces", stretched, flush=True)

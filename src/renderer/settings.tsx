@@ -94,7 +94,7 @@ export function SettingsScreen() {
         <Group title={s.name + ' today'}>
           <div className="pet-head"><strong>{data.pet.mood}</strong><span>{data.stats.interactions} interactions · {data.stats.focus} focus sessions</span></div>
           <div className="meters">{(['happiness','energy','hunger','thirst','affection'] as const).map(key => <Meter key={key} label={capitalize(key)} value={data.pet[key]} />)}</div>
-          <div className="actions"><button onClick={() => void api.action('pet')}>Pet</button><button onClick={() => void api.action('feed')}>Feed</button><button onClick={() => void api.action('water')}>Give water</button><button disabled={!s.toys} onClick={() => void api.action('play')}>Play</button><button onClick={() => void api.action('wave')}>Wave</button></div>
+          <div className="actions"><button onClick={() => void api.action('pet')}>Pet</button><button onClick={() => void api.action('feed')}>Feed</button><button onClick={() => void api.action('water')}>Give water</button><button disabled={!s.toys} onClick={() => void api.action('play')}>Play</button><button onClick={() => void api.action('wave')}>Wave</button><button onClick={() => void api.action('sit')}>Sit</button><button onClick={() => void api.action('sleep')}>Sleep</button></div>
         </Group>
       </>}
       {section === 'Appearance' && <Group title="On-screen appearance">

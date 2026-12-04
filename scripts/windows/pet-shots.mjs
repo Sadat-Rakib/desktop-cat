@@ -1,4 +1,5 @@
-// Launch the built app, put the cat to sleep, pet it, and check it stays lying (Sleep -> PetLie -> Sleep).
+// Launch the built app, sit the cat down and pet it (Sit -> PetSit -> Sit), then put it to sleep and pet it
+// (Sleep -> PetLie -> Sleep), checking it is stroked where it is instead of standing up.
 // usage: npm run build && node scripts/windows/pet-shots.mjs [path-to-exe]
 import { _electron as electron } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -32,7 +33,14 @@ try {
   const shoot = name => overlay.screenshot({ path: resolve(out, name + '.png'), omitBackground: true })
   const pose = () => overlay.locator('canvas').first().getAttribute('data-pose')
   const log = []
-  await settings.evaluate(() => window.desktop.action('sleep'))
+  await settings.getByRole('button', { name: 'Sit', exact: true }).click()
+  await wait(2500)
+  log.push(['sitting', await pose()]); await shoot('s-sitting')
+  await settings.getByRole('button', { name: 'Pet', exact: true }).click()
+  for (const at of [700, 1500, 2300]) { await wait(800); log.push(['petsit+' + at, await pose()]); await shoot('s-petsit-' + at) }
+  await wait(1200)
+  log.push(['after', await pose()]); await shoot('s-after')
+  await settings.getByRole('button', { name: 'Sleep', exact: true }).click()
   await wait(4500)
   log.push(['asleep', await pose()]); await shoot('a-asleep')
   await settings.getByRole('button', { name: 'Pet', exact: true }).click()

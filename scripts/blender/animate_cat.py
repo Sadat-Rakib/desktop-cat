@@ -518,7 +518,9 @@ class Rig:
             elif name == "Tongue":
                 # Slides out along its own axis, lengthens, and curls its tip down.
                 out = clamp(p["tongue_out"], 0, 1.5)
-                local = Matrix.Translation((0, .019 * out, -.0015 * out)) @ R("X", -p["tongue_curl"]).to_4x4()                     @ Matrix.Diagonal((1, 1 + .25 * out, 1, 1))
+                # With the jaw open and the tongue in, it settles back and up in the lower jaw, clear of the chin skin.
+                settle = clamp(p["jaw"] / .3) * clamp(1 - out / .3)
+                local = Matrix.Translation((0, .019 * out - .004 * settle, -.0015 * out - .004 * settle)) @ R("X", -p["tongue_curl"]).to_4x4()                     @ Matrix.Diagonal((1, 1 + .25 * out, 1, 1))
                 M[name] = base @ local
             elif name in ("Jaw", "Ear.L", "Ear.R"):
                 D = self.delta(M, "Head")
@@ -529,8 +531,10 @@ class Rig:
                     local = R("X", -(p["ear_back"] + p["ear_" + name[-1]])) @ R("Y", side * p["ear_out"])
                 M[name] = about(base.translation, D @ local @ D.inverted(), base)
             elif name.startswith("Fang."):
-                show = .02 + .98 * clamp((p["jaw"] - .06) / .16)
-                M[name] = base @ Matrix.Diagonal((sqrt(show), show, sqrt(show), 1))
+                # Teeth retract into the gum with the jaw closed: fully collapsed, so no specks show.
+                show = clamp((p["jaw"] - .06) / .16)
+                show = max(show, 1e-4)
+                M[name] = base @ Matrix.Diagonal((show ** .5, show, show ** .5, 1))
             elif name.startswith("Lid."):
                 close = .92 * clamp(p["lid_" + name[-1]])
                 M[name] = base @ Matrix.Diagonal((1, 1 - close, 1, 1))
@@ -673,7 +677,7 @@ def animate(rig, rest, parents, legs_def, scene):
                 bone.scale = scale
                 bone.keyframe_insert("location", frame=index, group=bone.name)
                 bone.keyframe_insert("rotation_quaternion", frame=index, group=bone.name)
-                if bone.name.startswith("Lid."):
+                if bone.name.startswith(("Lid.", "Fang.", "Tongue")):          # bones that also scale
                     bone.keyframe_insert("scale", frame=index, group=bone.name)
         print("Generated", clip, frames + 1, flush=True)
         animation.action = None
