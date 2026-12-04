@@ -119,6 +119,7 @@ const clock = new THREE.Clock()
 function frame() {
   requestAnimationFrame(frame)
   const dt = Math.min(clock.getDelta(), .1)
+  if ((window as unknown as { catFreeze?: boolean }).catFreeze) return
   const target = facing > 0 ? -.12 : Math.PI + .12
   pivot.rotation.y += Math.atan2(Math.sin(target - pivot.rotation.y), Math.cos(target - pivot.rotation.y)) * Math.min(1, dt * 5)
   advance(dt)
@@ -161,3 +162,73 @@ new GLTFLoader().load('./cat.glb', gltf => {
   console.error(error)
 })
 frame()
+
+// ---- Inspection mode (?debug): pose any clip at any time from any angle, for reviewing animation.
+if (new URLSearchParams(location.search).has('debug')) {
+  document.body.classList.add('debug')
+  const w = window as unknown as Record<string, unknown>
+  let freeze = false
+  w.cat = {
+    ready: () => clips.size > 0,
+    clips: () => [...clips.keys()],
+    /** Show clip `name` frozen at `t` seconds. */
+    pose(name: string, t: number) {
+      if (!mixer) return
+      freeze = true
+      mixer.stopAllAction()
+      const action = mixer.clipAction(clips.get(name)!)
+      action.reset().play()
+      action.setEffectiveWeight(1)
+      action.time = t
+      active = action
+      pose = name
+      mixer.update(0)
+      props.update(name, t / action.getClip().duration, t)
+      renderer.render(scene, camera)
+      return 'ok'
+    },
+    /** Orbit the camera: azimuth 0 = the app's side view, degrees. */
+    view(azimuth = 0, elevation = 15, zoom = 1, y = .2, x = 0, z = 0) {
+      const r = 1.8, a = THREE.MathUtils.degToRad(azimuth), e = THREE.MathUtils.degToRad(elevation)
+      camera.position.set(x + r * Math.sin(a) * Math.cos(e), y + r * Math.sin(e), z + r * Math.cos(a) * Math.cos(e))
+      camera.zoom = zoom
+      camera.updateProjectionMatrix()
+      camera.lookAt(x, y, z)
+      pivot.rotation.y = 0
+      facing = 1
+      renderer.render(scene, camera)
+    },
+    frozen: () => freeze,
+    /** Render a labelled grid: specs are [clip, t, azimuth, elevation, zoom, x, y, z]. */
+    sheet(specs: [string, number, number?, number?, number?, number?, number?, number?][], cols = 4, cw = 300, ch = 230) {
+      const rows = Math.ceil(specs.length / cols)
+      const canvas = document.createElement('canvas')
+      canvas.width = cols * cw; canvas.height = rows * ch
+      const g = canvas.getContext('2d')!
+      g.fillStyle = '#efe6d6'; g.fillRect(0, 0, canvas.width, canvas.height)
+      const keep = { w: host.clientWidth, h: host.clientHeight }
+      renderer.setPixelRatio(1)
+      renderer.setSize(cw, ch, false)
+      const aspect = cw / ch
+      specs.forEach(([clip, t, az = 0, el = 12, zoom = 1, x = 0, y = .2, z = 0], i) => {
+        camera.left = -.36 * aspect; camera.right = .36 * aspect; camera.top = .36; camera.bottom = -.36
+        ;(w.cat as { pose(n: string, t: number): void; view(...a: number[]): void }).pose(clip, t)
+        ;(w.cat as { view(...a: number[]): void }).view(az, el, zoom, y, x, z)
+        renderer.render(scene, camera)
+        g.drawImage(renderer.domElement, (i % cols) * cw, Math.floor(i / cols) * ch)
+        g.fillStyle = '#222'; g.font = '13px sans-serif'
+        g.fillText(`${clip} ${t.toFixed(2)}s az${az}`, (i % cols) * cw + 6, Math.floor(i / cols) * ch + 16)
+      })
+      renderer.setSize(keep.w, keep.h, false)
+      let img = document.getElementById('sheet') as HTMLImageElement | null
+      if (!img) {
+        img = document.createElement('img'); img.id = 'sheet'
+        img.style.cssText = 'position:fixed;inset:0;z-index:50;width:100vw;height:100vh;object-fit:contain;background:#efe6d6'
+        document.body.append(img)
+      }
+      img.src = canvas.toDataURL('image/png')
+      return `${cols}x${rows}`
+    },
+  }
+  Object.defineProperty(w, 'catFreeze', { get: () => freeze })
+}

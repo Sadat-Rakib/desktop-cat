@@ -90,3 +90,7 @@ footer { text-align: center; padding: 40px 28px 60px; color: var(--soft); font-s
   .grid { grid-template-columns: 1fr; }
   .top nav a:not(:last-child) { display: none; }
 }
+
+/* ?debug inspection mode: the cat fills the window. */
+body.debug .viewport { position: fixed; inset: 0; z-index: 10; aspect-ratio: auto; border-radius: 0; border: 0; }
+body.debug .loading { z-index: 11; }

@@ -32,6 +32,12 @@ atlas = bpy.data.images.get("GreyTabb.png")
 if not atlas or not atlas.packed_file:
     raise RuntimeError("The original texture atlas is missing")
 atlas.scale(2048, 2048)
+padded = ROOT / "assets/processed/fur-atlas.png"
+if padded.exists():
+    # Islands padded with their own edge colours (pad_atlas.py) so filtering never pulls in the white background.
+    source = bpy.data.images.load(str(padded))
+    atlas.pixels.foreach_set(np.array(source.pixels[:], dtype=np.float32))
+    bpy.data.images.remove(source)
 atlas.pack()
 atlas.name = "GreyTabb atlas"
 for material in list(bpy.data.materials):
@@ -83,7 +89,8 @@ bone("Spine", (-.065,.014,.264), (.041,.017,.264), "Pelvis")
 bone("Chest", (.041,.017,.264), (.123,.018,.273), "Spine")
 bone("Neck", (.103,.007,.268), (.174,-.072,.338), "Chest")
 bone("Head", (.174,-.072,.338), (.193,-.145,.343), "Neck")
-bone("Jaw", (.176,-.079,.331), (.188,-.145,.310), "Head")
+bone("Jaw", (.188,-.092,.313), (.188,-.150,.302), "Head")
+bone("Tongue", (.188,-.113,.3115), (.188,-.141,.3105), "Jaw")
 bone("Ear.R", (.142,-.090,.375), (.130,-.090,.420), "Head")
 bone("Ear.L", (.226,-.080,.375), (.240,-.095,.417), "Head")
 eye_names = {"G-rightEye002": "Lid.R", "G-leftEye003": "Lid.L"}
@@ -102,16 +109,18 @@ tail_points = [
 for i, (a, b) in enumerate(zip(tail_points, tail_points[1:])):
     bone(f"Tail{i+1}", a, b, f"Tail{i}" if i else "Pelvis")
 
+# hip/shoulder, knee/elbow, ankle/wrist, ball of the foot, toe tip (measured from the paw profiles)
 legs = {
-    "Front.R": ((.103,-.033,.226), (.065,-.024,.104), (.076,-.029,.033), (.095,-.038,.012), "Chest"),
-    "Front.L": ((.110,.045,.226), (.114,.044,.106), (.147,.042,.033), (.168,.038,.011), "Chest"),
-    "Hind.R": ((-.158,-.037,.242), (-.125,-.047,.137), (-.167,-.059,.074), (-.128,-.054,.011), "Pelvis"),
-    "Hind.L": ((-.152,.047,.242), (-.121,.047,.137), (-.171,.039,.072), (-.119,.054,.010), "Pelvis"),
+    "Front.R": ((.103,-.033,.226), (.065,-.024,.104), (.076,-.029,.038), (.087,-.034,.016), (.108,-.038,.012), "Chest"),
+    "Front.L": ((.110,.045,.226), (.114,.044,.106), (.147,.042,.038), (.157,.040,.016), (.184,.038,.012), "Chest"),
+    "Hind.R": ((-.158,-.037,.242), (-.125,-.047,.137), (-.167,-.059,.074), (-.142,-.056,.016), (-.110,-.054,.012), "Pelvis"),
+    "Hind.L": ((-.152,.047,.242), (-.121,.047,.137), (-.171,.039,.072), (-.138,.050,.015), (-.102,.054,.012), "Pelvis"),
 }
-for name, (hip, knee, ankle, toe, parent) in legs.items():
+for name, (hip, knee, ankle, ball, tip, parent) in legs.items():
     bone(name+"Upper", hip, knee, parent)
     bone(name+"Lower", knee, ankle, name+"Upper")
-    bone(name+"Paw", ankle, toe, name+"Lower")
+    bone(name+"Paw", ankle, ball, name+"Lower")
+    bone(name+"Toe", ball, tip, name+"Paw")
 bpy.ops.object.mode_set(mode="OBJECT")
 
 def smooth(a, b, value):
@@ -141,6 +150,23 @@ def chain(p, names, spread=.68):
         return {name: 1-factor, names[index+1]: factor}
     return {name: 1}
 
+def jaw_weight(p):
+    """Lower jaw: the chin and lower lip under the lip slit, with the gape running straight back to a hinge
+    level with the mouth. The upper lip, muzzle and cheeks stay with the head."""
+    x, y, z = p
+    if y > -.086:
+        return 0
+    front = -.150
+    depth = max(0., y - front)                       # 0 at the lips, ~.06 at the hinge
+    line = .3122 - .05 * depth                        # gape dips slightly toward the hinge
+    soft = .0008 + .05 * depth                        # crisp at the lips, gentle along the cheek
+    below = 1 - smooth(-soft, soft, z - line)
+    hinge = 1 - smooth(-.120, -.094, y)
+    throat = smooth(.262, .290, z)
+    half = .016 + .30 * depth                         # a narrow V: the jaw widens toward its hinges
+    side = 1 - smooth(half, half + .010, abs(x - .188))
+    return below * hinge * throat * side
+
 def weights_for(p, mesh_name):
     x, y, z = p
     weights = defaultdict(float)
@@ -154,15 +180,15 @@ def weights_for(p, mesh_name):
     if y < -.065 and x > .115:
         head = max(head, smooth(.277,.316,z) * (1-smooth(-.083,-.042,y)))
     mix(weights, head, {"Head": 1})
-    jaw = smooth(.104,.144,x) * (1-smooth(-.112,-.068,y)) * smooth(.273,.311,z) * (1-smooth(.320,.344,z))
-    mix(weights, jaw*.82, {"Jaw": 1})
+    mix(weights, jaw_weight(p), {"Jaw": 1})
     ear = smooth(.378,.419,z) * smooth(.10,.125,x)
     mix(weights, ear, {"Ear.L" if x > .185 else "Ear.R": 1})
-    if .295 < z < .395 and x > .130 and y < -.070:
+    if .320 < z < .380 and x > .140 and y < -.100:
+        # Only a thin ring of eyelid skin follows the lid; the muzzle stays with the head.
         for name, center in eye_centers.items():
             dx, dy, dz = p - center
-            lid = (1-smooth(.009,.026,abs(dx))) * (1-smooth(.012,.030,abs(dz)))
-            lid *= (1-smooth(.002,.019,abs(dy+.007)))
+            ring = (dx * dx + dz * dz) ** .5
+            lid = (1 - smooth(.0105, .0150, ring)) * (1 - smooth(.004, .010, abs(dy + .006)))
             if lid:
                 mix(weights, lid, {name: 1})
     if x < -.192:
@@ -179,7 +205,7 @@ def weights_for(p, mesh_name):
             influence *= 1-smooth(-.110,-.046,x)
         if z > .139:
             influence *= smooth(.006,.045,abs(y-.011))
-        mix(weights, influence, chain(p, [key+"Upper",key+"Lower",key+"Paw"]))
+        mix(weights, influence, chain(p, [key+"Upper",key+"Lower",key+"Paw",key+"Toe"]))
     return weights
 
 def smooth_skin(obj, weights):
@@ -228,6 +254,35 @@ for obj in meshes:
     modifier = obj.modifiers.new("Tabby skin", "ARMATURE")
     modifier.object = rig
     modifier.use_deform_preserve_volume = False
+
+# A soft pink tongue resting on the floor of the mouth, skinned to the Tongue bone.
+import bmesh
+tongue_mesh = bpy.data.meshes.new("Tongue")
+tongue = bpy.data.objects.new("Tongue", tongue_mesh)
+scene.collection.objects.link(tongue)
+bm = bmesh.new()
+bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=1)
+for v in bm.verts:
+    x, y, z = v.co
+    along = (y + 1) / 2                                  # 0 at the tip (-Y), 1 at the root
+    width = .0062 * (.82 + .18 * along)
+    groove = -.0007 * max(0., 1 - abs(x) * 3) if z > 0 else 0
+    v.co = Vector((x * width, y * .0150, z * .0021 + groove))
+bm.to_mesh(tongue_mesh)
+bm.free()
+for face in tongue_mesh.polygons:
+    face.use_smooth = True
+tongue_mesh.transform(Matrix.Translation((.188, -.1265, .3108)))
+pink = bpy.data.materials.new("Tongue2")
+pink.use_nodes = True
+surface = pink.node_tree.nodes.get("Principled BSDF")
+surface.inputs["Base Color"].default_value = (.80, .30, .36, 1)
+surface.inputs["Roughness"].default_value = .42
+tongue_mesh.materials.append(pink)
+group = tongue.vertex_groups.new(name="Tongue")
+group.add(list(range(len(tongue_mesh.vertices))), 1.0, "REPLACE")
+tongue.parent = rig
+tongue.modifiers.new("Tabby skin", "ARMATURE").object = rig
 
 bpy.ops.object.select_all(action="DESELECT")
 rig.select_set(True)

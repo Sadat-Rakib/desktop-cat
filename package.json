@@ -1,6 +1,6 @@
 {
   "name": "desktop-cat",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A 3D tabby cat that lives on your Windows desktop",
   "author": "Desktop Cat",
   "private": true,

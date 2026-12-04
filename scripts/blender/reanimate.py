@@ -39,8 +39,8 @@ legs = {}
 for label, parent in (("Front.R", "Chest"), ("Front.L", "Chest"), ("Hind.R", "Pelvis"), ("Hind.L", "Pelvis")):
     hip, knee = rest[label + "Upper"]
     ankle = rest[label + "Lower"][1]
-    toe = rest[label + "Paw"][1]
-    legs[label] = (tuple(hip), tuple(knee), tuple(ankle), tuple(toe), parent)
+    ball, tip = rest[label + "Toe"]
+    legs[label] = (tuple(hip), tuple(knee), tuple(ankle), tuple(ball), tuple(tip), parent)
 
 info = animate_cat.animate(rig, rest, parents, legs, scene)
 (ROOT / "assets/processed/clips.json").write_text(json.dumps(info, indent=2))

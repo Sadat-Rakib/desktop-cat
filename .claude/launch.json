@@ -1,6 +1,32 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "landing", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--config", "site/vite.config.ts", "--port", "4610", "--strictPort"], "port": 4610 }
+    {
+      "name": "landing",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--config",
+        "site/vite.config.ts",
+        "--port",
+        "4610",
+        "--strictPort"
+      ],
+      "port": 4610
+    },
+    {
+      "name": "landing-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "site/vite.config.ts",
+        "--port",
+        "4611",
+        "--strictPort"
+      ],
+      "port": 4611
+    }
   ]
 }
