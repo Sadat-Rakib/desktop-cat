@@ -1,0 +1,12 @@
+{
+  "launches": [
+    2779
+  ],
+  "settings": [
+    "Rename, feed, pet, play, stats",
+    "Pomodoro, task creation/removal, reminder bubble and snooze, quiet hours",
+    "Enabled packaged startup registration"
+  ],
+  "errors": [],
+  "metrics": []
+}

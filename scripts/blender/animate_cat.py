@@ -1,0 +1,606 @@
+"""Keyframed cat animation for the fitted tabby rig.
+
+Each clip blends named key poses (stand, sit, crouch, sphinx...) over time, with
+layered secondary motion (breathing, blinks, tail waves, ear twitches) and
+reference-based gait cycles: a lateral-sequence walk and a rotary gallop.
+
+Conventions (armature space, metres): +X forward, +Y the cat's left, +Z up.
+Body "pitch" is nose-up positive. Yaw is positive toward the cat's left.
+The head is posed in absolute terms: yaw 0 looks at the viewer (the source
+model's turned head), yaw ~1.4 looks straight ahead along +X.
+Feet are posed by the paw tip (toe) target plus a paw pitch, then solved with
+two-bone IK, so planted paws stay put while the body moves above them.
+"""
+from math import cos, pi, sin, sqrt
+from mathutils import Matrix, Quaternion, Vector
+import bpy
+
+FPS = 30
+TAU = 2 * pi
+FORWARD = 1.42          # head yaw that faces along +X
+LEG_KEYS = {"FL": "Front.L", "FR": "Front.R", "HL": "Hind.L", "HR": "Hind.R"}
+
+# Gait parameters. The app moves the window at stance speed = travel / (duty * duration).
+WALK = dict(duration=1.0, travel=.150, duty=.62)
+RUN = dict(duration=.52, travel=.150, duty=.36)
+
+# Clip lengths in seconds. Looping clips repeat their secondary cycles exactly.
+CLIPS = {
+    "Idle": 6.0, "Walk": WALK["duration"], "Run": RUN["duration"], "Turn": .7,
+    "Jump": 1.25, "Land": .6, "Sit": 6.0, "SitDown": 1.2, "Stand": 1.0,
+    "Lie": 2.2, "Sleep": 6.0, "Wake": 1.8, "Stretch": 3.6, "Yawn": 2.6,
+    "Groom": 5.4, "Tail": 3.0, "Wave": 3.0, "Pet": 3.0, "Tilt": 2.0,
+    "Happy": 3.0, "Eat": 6.0, "Drink": 5.0, "Play": 6.0,
+}
+LOOPS = {"Idle", "Walk", "Run", "Sit", "Sleep"}
+BOWL = Vector((.262, -.010, 0))      # food/water bowl centre, under the crouched mouth
+
+
+# ---------------------------------------------------------------- utilities
+def clamp(v, a=0., b=1.):
+    return a if v < a else b if v > b else v
+
+def ss(t):
+    t = clamp(t)
+    return t * t * (3 - 2 * t)
+
+def ramp(t, a, b):
+    return ss((t - a) / (b - a))
+
+def window(t, a, b, c, d):
+    return ramp(t, a, b) * (1 - ramp(t, c, d))
+
+def pulse(t, centre, width):
+    """Smooth bump that peaks at 1 at centre."""
+    x = (t - centre) / width
+    return max(0., 1 - x * x) ** 2
+
+
+NEUTRAL = dict(
+    root_x=0., root_y=0., root_z=0., root_pitch=0., root_roll=0., root_yaw=0.,
+    pelvis_pitch=0., pelvis_yaw=0., pelvis_roll=0.,
+    spine_pitch=0., spine_yaw=0., spine_roll=0.,
+    chest_pitch=0., chest_yaw=0., chest_roll=0.,
+    neck_pitch=0., neck_yaw=0.,
+    head_yaw=0., head_nod=0., head_roll=0.,
+    jaw=0., ear_back=0., ear_out=0., ear_L=0., ear_R=0., lid_L=0., lid_R=0.,
+    tail_pitch=.05, tail_yaw=.12, tail_bend=.13, tail_sweep=.0, tail_tip=.55,
+    tail_wave=0., tail_phase=0., toy_x=.30, toy_y=-.06, toy_z=.025,
+)
+for _k in LEG_KEYS:
+    NEUTRAL.update({_k + "_x": 0., _k + "_y": 0., _k + "_z": 0., _k + "_paw": 0.})
+    if _k[0] == "F":
+        NEUTRAL.update({_k + "_sx": 0., _k + "_sz": 0.})
+
+
+def pose(base=None, **changes):
+    p = dict(NEUTRAL if base is None else base)
+    for k, v in changes.items():
+        if k not in NEUTRAL:
+            raise KeyError(k)
+        p[k] = v
+    return p
+
+def mix(a, b, w):
+    return {k: a[k] + (b[k] - a[k]) * w for k in a}
+
+def add(p, **deltas):
+    p = dict(p)
+    for k, v in deltas.items():
+        p[k] += v
+    return p
+
+def legs(p, **per_leg):
+    """legs(p, F=dict(x=..), H=dict(..), FL=dict(..)) sets channels for groups of legs."""
+    p = dict(p)
+    for group, values in per_leg.items():
+        for k in LEG_KEYS:
+            if k.startswith(group):
+                for c, v in values.items():
+                    p[f"{k}_{c}"] = v
+    return p
+
+# Delay (seconds) per channel group: the head and tail follow the body.
+LAG = (("tail", .14), ("head", .06), ("neck", .04), ("ear", .08))
+
+def seq(t, keys):
+    """Blend through [(time, pose), ...] with eased segments and follow-through lag."""
+    out = {}
+    def at(time, channel):
+        if time <= keys[0][0]:
+            return keys[0][1][channel]
+        for (t0, p0), (t1, p1) in zip(keys, keys[1:]):
+            if time <= t1:
+                return p0[channel] + (p1[channel] - p0[channel]) * ss((time - t0) / (t1 - t0))
+        return keys[-1][1][channel]
+    for channel in NEUTRAL:
+        delay = next((d for prefix, d in LAG if channel.startswith(prefix)), 0)
+        out[channel] = at(t - delay, channel)
+    return out
+
+
+# ---------------------------------------------------------------- key poses
+STAND = pose(head_nod=.04)
+
+LOOK_AHEAD = dict(head_yaw=FORWARD, head_nod=.12)
+
+SIT = legs(pose(
+    root_x=-.020, root_z=-.150, root_pitch=.60,
+    pelvis_pitch=-.10, spine_pitch=.05, chest_pitch=.06, neck_pitch=-.12,
+    head_nod=.06, tail_pitch=-.35, tail_yaw=.95, tail_bend=-.02, tail_sweep=.32, tail_tip=.18,
+),  F=dict(x=-.048, z=0, paw=.08), H=dict(x=.060, z=0, paw=.95))
+SIT = legs(SIT, FL=dict(y=-.010), FR=dict(y=.012), HL=dict(y=.022), HR=dict(y=-.020))
+
+HALF_SIT = legs(pose(
+    root_x=-.012, root_z=-.080, root_pitch=.30, spine_pitch=.04, chest_pitch=.03,
+    tail_pitch=-.05, tail_yaw=.5, tail_sweep=.15, tail_tip=.25,
+), F=dict(x=-.022), H=dict(x=.030, paw=.45))
+
+CROUCH = legs(pose(
+    root_x=-.010, root_z=-.105, root_pitch=-.06, pelvis_pitch=.10, spine_pitch=-.06, chest_pitch=-.14,
+    neck_pitch=-1.15, neck_yaw=-.05, head_yaw=FORWARD - .05, head_nod=1.15,
+    tail_pitch=-.25, tail_yaw=.85, tail_bend=-.02, tail_sweep=.28, tail_tip=.2,
+), F=dict(x=.030, z=0, paw=.50, sz=-.012), H=dict(x=.035, z=0, paw=.95))
+CROUCH = legs(CROUCH, FL=dict(y=.008), FR=dict(y=-.006), HL=dict(y=.018), HR=dict(y=-.016))
+
+SPHINX = legs(pose(
+    root_x=.010, root_z=-.175, root_pitch=.04, pelvis_pitch=.02, spine_pitch=.0, chest_pitch=.02,
+    neck_pitch=.05, head_nod=.10,
+    tail_pitch=-.40, tail_yaw=1.05, tail_bend=-.02, tail_sweep=.34, tail_tip=.12,
+), F=dict(x=.075, z=0, paw=.80), H=dict(x=.070, z=0, paw=1.05))
+SPHINX = legs(SPHINX, FL=dict(y=-.004), FR=dict(y=.002), HL=dict(y=.034), HR=dict(y=-.030))
+
+SLEEP = pose(SPHINX, root_z=-.180, neck_pitch=-.42, head_nod=.55, head_roll=.10, head_yaw=.25,
+             lid_L=1., lid_R=1., ear_back=.12, ear_out=.15, tail_sweep=.40, tail_yaw=1.25)
+
+STRETCH_FRONT = legs(pose(
+    root_x=-.040, root_z=-.040, root_pitch=-.42, pelvis_pitch=.10, spine_pitch=-.12, chest_pitch=-.06,
+    neck_pitch=.30, head_yaw=.7, head_nod=-.15, tail_pitch=.75, tail_bend=.05, tail_tip=.2,
+), F=dict(x=.120, z=0, paw=.65), H=dict(x=.0, paw=-.05))
+
+STRETCH_BACK = legs(pose(
+    root_x=.050, root_z=-.020, root_pitch=.12, pelvis_pitch=-.06, spine_pitch=-.06, chest_pitch=.06,
+    neck_pitch=.10, head_yaw=1.0, head_nod=.0, tail_pitch=.25, tail_bend=.05,
+), F=dict(x=.030), HL=dict(x=.0), HR=dict(x=-.130, z=.030, paw=.85))
+
+GROOM_SIT = pose(SIT, root_pitch=.66, head_yaw=.55, head_nod=.65, neck_pitch=-.25, head_roll=-.15)
+
+
+# ---------------------------------------------------------------- secondary motion
+def breathe(p, t, period, depth=1.):
+    b = sin(TAU * t / period)
+    return add(p, chest_pitch=.012 * depth * b, root_z=.0012 * depth * b, spine_pitch=.006 * depth * b)
+
+def blink(p, t, times, length=.16):
+    c = max((pulse(t, x, length / 2) for x in times), default=0)
+    p = dict(p)
+    p["lid_L"] = max(p["lid_L"], c)
+    p["lid_R"] = max(p["lid_R"], c)
+    return p
+
+def tail_life(p, t, period, amount=1., phase=0.):
+    w = TAU * t / period + phase
+    return add(p, tail_wave=.10 * amount, tail_phase=w, tail_yaw=.06 * amount * sin(w))
+
+def ear_twitch(p, t, times, side="R"):
+    c = max((pulse(t, x, .09) for x in times), default=0)
+    return add(p, **{"ear_" + side: .35 * c})
+
+
+# ---------------------------------------------------------------- gaits
+def foot_cycle(phase, travel, duty, lift, swing_curl, toe_off, reach):
+    """Paw-tip x offset, height and paw pitch for one foot. phase 0 = touchdown."""
+    phase %= 1
+    if phase < duty:
+        s = phase / duty
+        x = travel * (.5 - s)
+        paw = -toe_off * ramp(s, .62, 1.)           # heel rolls up before lift-off
+        return x, 0., paw
+    s = (phase - duty) / (1 - duty)
+    x = travel * (ss(s) - .5)
+    z = lift * sin(pi * min(1, s * 1.08)) ** 1.3
+    paw = -toe_off * (1 - ramp(s, 0, .25)) - swing_curl * window(s, .05, .35, .55, .9) + reach * pulse(s, .88, .14)
+    return x, z, paw
+
+def walk(t):
+    g = WALK
+    phase = t / g["duration"]
+    p = pose(STAND, root_z=-.010, neck_pitch=-.10, tail_pitch=.38, tail_bend=.08, tail_tip=.40, **LOOK_AHEAD)
+    offsets = {"HR": 0., "FR": .25, "HL": .50, "FL": .75}     # lateral-sequence walk
+    for k, off in offsets.items():
+        front = k[0] == "F"
+        x, z, paw = foot_cycle(phase + off, g["travel"], g["duty"], .038 if front else .032,
+                               1.05 if front else .45, .25 if front else .35, .25 if front else .15)
+        p[k + "_x"] += x
+        p[k + "_z"] += z
+        p[k + "_paw"] += paw
+        if front:
+            p[k + "_sx"] = .22 * x
+            p[k + "_sz"] = -.006 * (z > 0) * 0 - .004 * (1 - abs(x) / (g["travel"] / 2 + 1e-9))
+    w = TAU * phase
+    p = add(p, root_z=.0035 * cos(2 * w), root_roll=.028 * sin(w), root_pitch=.012 * sin(2 * w + .6),
+            pelvis_yaw=.06 * sin(w), pelvis_roll=.03 * sin(w), chest_yaw=-.05 * sin(w + .4),
+            chest_roll=-.025 * sin(w + .4), head_nod=-.012 * sin(2 * w))
+    p = add(p, tail_wave=.10, tail_phase=w, tail_yaw=.05 * sin(w + 1))
+    return p
+
+def run(t):
+    g = RUN
+    phase = t / g["duration"]
+    p = pose(STAND, root_z=-.012, neck_pitch=-.12, tail_pitch=.10, tail_bend=.04, tail_tip=.12, **LOOK_AHEAD)
+    p["head_nod"] = .18
+    offsets = {"HL": 0., "HR": .09, "FR": .46, "FL": .56}    # rotary gallop footfalls
+    centre = {"F": .012, "H": .022}
+    for k, off in offsets.items():
+        front = k[0] == "F"
+        x, z, paw = foot_cycle(phase + off, g["travel"], g["duty"], .055 if front else .050,
+                               1.25 if front else .65, .30 if front else .45, .40 if front else .25)
+        p[k + "_x"] += x + centre[k[0]]
+        p[k + "_z"] += z
+        p[k + "_paw"] += paw
+        if front:
+            p[k + "_sx"] = .30 * x
+    w = TAU * phase
+    flex = cos(w - .25)          # +1 gathered (hinds under the body), -1 extended
+    flight = max(0, sin(w * 2 - 1.3))
+    p = add(p, root_z=.020 * flight - .006 * flex, root_pitch=.09 * sin(w - .2),
+            pelvis_pitch=.30 * flex, spine_pitch=-.12 * flex, chest_pitch=-.17 * flex,
+            neck_pitch=.06 * flex, head_nod=-.04 * sin(w - .2))
+    p = add(p, tail_wave=.05, tail_phase=w, tail_pitch=.08 * flex)
+    return p
+
+
+# ---------------------------------------------------------------- clips
+def clip_pose(name, t):
+    d = CLIPS[name]
+    u = t / d
+    if name == "Idle":
+        p = pose(STAND)
+        shift = sin(TAU * t / 6)
+        p = add(p, root_y=.003 * shift, root_roll=.012 * shift, head_yaw=.18 * sin(TAU * t / 6 + 1.2),
+                head_nod=.04 * sin(TAU * t / 3), head_roll=.05 * sin(TAU * t / 6 + 2))
+        p = add(p, head_yaw=.55 * window(t, 2.2, 2.6, 3.4, 3.8))           # glance ahead
+        p = breathe(p, t, 2.0)
+        p = blink(p, t, [1.1, 4.3])
+        p = tail_life(p, t, 6, 1.)
+        p = add(p, tail_tip=.25 * pulse(t, 4.9, .25))
+        return ear_twitch(p, t, [3.1])
+    if name == "Walk":
+        return walk(t)
+    if name == "Run":
+        return run(t)
+    if name == "Turn":
+        p = pose(STAND, root_z=-.008, **LOOK_AHEAD)
+        p = add(p, spine_yaw=.10 * sin(pi * u), chest_yaw=.14 * sin(pi * u), pelvis_yaw=-.05 * sin(pi * u))
+        for k, centre in (("FR", .25), ("FL", .55), ("HR", .45), ("HL", .75)):
+            lift = pulse(u, centre, .18)
+            p[k + "_z"] += (.030 if k[0] == "F" else .022) * lift
+            p[k + "_paw"] -= (.8 if k[0] == "F" else .3) * lift
+        return p
+    if name == "Jump":
+        load = legs(pose(STAND, root_z=-.060, root_pitch=-.02, neck_pitch=.08, head_yaw=FORWARD, head_nod=-.05,
+                         ear_back=-.1, tail_pitch=.05),
+                    F=dict(x=.010, paw=.25), H=dict(x=.022, paw=.55))
+        launch = legs(pose(STAND, root_z=.040, root_pitch=.30, chest_pitch=.05, head_yaw=FORWARD, head_nod=-.10,
+                           tail_pitch=.0),
+                      F=dict(x=.030, z=.060, paw=-.6), H=dict(x=-.030, z=.0, paw=-.45))
+        air = legs(pose(STAND, root_z=.120, root_pitch=.05, head_yaw=FORWARD, head_nod=.10, tail_pitch=.25),
+                   F=dict(x=.035, z=.110, paw=-.3), H=dict(x=-.010, z=.100, paw=-.25))
+        touch = legs(pose(STAND, root_z=.030, root_pitch=-.22, head_yaw=FORWARD, head_nod=.20, tail_pitch=.4),
+                     F=dict(x=.035, z=.0, paw=.0), H=dict(x=.010, z=.070, paw=-.3))
+        p = seq(t, [(0, STAND), (.40, load), (.62, load), (.74, launch), (.98, air), (1.25, touch)])
+        # butt wiggle before take-off
+        wig = window(t, .35, .42, .58, .64)
+        return add(p, pelvis_yaw=.08 * wig * sin(TAU * t * 7), root_y=.004 * wig * sin(TAU * t * 7))
+    if name == "Land":
+        touch = legs(pose(STAND, root_z=.030, root_pitch=-.22, head_yaw=FORWARD, head_nod=.20, tail_pitch=.4),
+                     F=dict(x=.035, z=.0, paw=.0), H=dict(x=.010, z=.070, paw=-.3))
+        absorb = legs(pose(STAND, root_z=-.045, root_pitch=.02, head_yaw=1.0, head_nod=.15, tail_pitch=.3),
+                      F=dict(x=.020, paw=.30), H=dict(x=.020, paw=.45))
+        return seq(t, [(0, touch), (.22, absorb), (.6, STAND)])
+    if name == "Sit":
+        p = breathe(pose(SIT), t, 2.0)
+        p = add(p, head_yaw=.20 * window(t, 1.6, 2.0, 2.8, 3.3) - .12 * window(t, 4.0, 4.3, 4.9, 5.3),
+                head_nod=.04 * sin(TAU * t / 3))
+        p = blink(p, t, [.9, 3.6, 3.85])
+        p = add(p, tail_tip=.30 * pulse(t, 2.4, .2) + .25 * pulse(t, 5.1, .2), tail_yaw=.04 * sin(TAU * t / 6))
+        return ear_twitch(p, t, [4.6], "L")
+    if name == "SitDown":
+        return seq(t, [(0, STAND), (.50, HALF_SIT), (1.2, SIT)])
+    if name == "Stand":
+        lean = legs(pose(SIT, root_x=.006, root_z=-.11, root_pitch=.38), F=dict(x=-.035), H=dict(x=.045, paw=.75))
+        return seq(t, [(0, SIT), (.35, lean), (1.0, STAND)])
+    if name == "Lie":
+        reach = legs(pose(HALF_SIT, root_z=-.120, root_pitch=.10, root_x=.012),
+                     F=dict(x=.060, z=.0, paw=.4), H=dict(x=.055, paw=.85))
+        return seq(t, [(0, STAND), (.6, HALF_SIT), (1.3, reach), (2.2, SPHINX)])
+    if name == "Sleep":
+        p = breathe(pose(SLEEP), t, 3.0, 1.8)
+        p = add(p, ear_R=.25 * pulse(t, 2.2, .08), tail_tip=.15 * pulse(t, 4.4, .3))
+        return p
+    if name == "Wake":
+        awake = pose(SPHINX, head_yaw=.15, head_nod=.0, neck_pitch=.12)
+        p = seq(t, [(0, SLEEP), (.55, awake), (.85, awake), (1.8, STAND)])
+        return blink(p, t, [.7])
+    if name == "Stretch":
+        p = seq(t, [(0, STAND), (.7, STRETCH_FRONT), (1.5, STRETCH_FRONT), (2.1, STRETCH_BACK),
+                    (2.8, STRETCH_BACK), (3.6, STAND)])
+        p = add(p, jaw=.25 * window(t, .9, 1.1, 1.3, 1.5), lid_L=.6 * window(t, .8, 1.0, 1.4, 1.6),
+                lid_R=.6 * window(t, .8, 1.0, 1.4, 1.6))
+        return add(p, tail_tip=.4 * pulse(t, 1.2, .3))
+    if name == "Yawn":
+        up = pose(STAND, neck_pitch=.18, head_nod=-.42, ear_back=.45, ear_out=.2, lid_L=.75, lid_R=.75, jaw=.9)
+        p = seq(t, [(0, STAND), (.45, pose(up, jaw=.3)), (.9, up), (1.6, up), (2.0, pose(STAND, head_nod=.1)), (2.6, STAND)])
+        return add(p, jaw=.05 * sin(TAU * t * 2) * window(t, .9, 1.0, 1.5, 1.6))
+    if name == "Groom":
+        lick = legs(pose(GROOM_SIT, head_yaw=.35, head_nod=1.05, neck_pitch=-.55, head_roll=-.20, jaw=.28,
+                         lid_L=.35, lid_R=.35), FR=dict(x=.010, z=.175, y=-.040, paw=-.85))
+        wipe = legs(pose(GROOM_SIT, head_nod=.45, head_yaw=.30, head_roll=-.45, neck_pitch=-.30, lid_R=.85, lid_L=.6),
+                    FR=dict(x=.030, z=.215, y=-.060, paw=-1.2))
+        p = seq(t, [(0, STAND), (.5, HALF_SIT), (1.0, SIT), (1.4, lick), (2.8, lick), (3.2, wipe), (3.6, lick),
+                    (4.1, SIT), (4.6, HALF_SIT), (5.4, STAND)])
+        licking = window(t, 1.5, 1.6, 2.7, 2.8) + window(t, 3.6, 3.7, 3.9, 4.0)
+        p = add(p, head_nod=.12 * licking * sin(TAU * t * 3.2), jaw=.14 * licking * max(0, sin(TAU * t * 3.2)),
+                FR_paw=.10 * licking * sin(TAU * t * 3.2 + 1))
+        swipe = window(t, 2.9, 3.0, 3.5, 3.6)
+        return add(p, FR_z=.025 * swipe * sin(TAU * (t - 2.9) * 1.6), head_roll=-.10 * swipe * sin(TAU * (t - 2.9) * 1.6))
+    if name == "Tail":
+        up = pose(STAND, tail_pitch=1.05, tail_bend=.0, tail_tip=.75, head_yaw=.25)
+        p = seq(t, [(0, STAND), (.5, up), (2.5, up), (3.0, STAND)])
+        swish = window(t, .5, .8, 2.2, 2.6)
+        return add(p, tail_wave=.28 * swish, tail_phase=TAU * t * 1.2, tail_yaw=.25 * swish * sin(TAU * t * .9))
+    if name == "Wave":
+        shift = legs(pose(STAND, root_x=-.012, root_z=-.012, root_roll=-.05, root_pitch=.05, head_nod=-.02),
+                     FL=dict(x=-.005), H=dict(x=.006))
+        raised = legs(pose(shift, root_pitch=.10, chest_pitch=.06, head_roll=.10),
+                      FR=dict(x=.060, z=.135, y=-.030, paw=.15))
+        p = seq(t, [(0, STAND), (.4, shift), (.9, raised), (2.2, raised), (2.6, shift), (3.0, STAND)])
+        waving = window(t, .9, 1.0, 2.1, 2.2)
+        return add(p, FR_paw=-.55 * waving * (.5 + .5 * sin(TAU * t * 2.4)), FR_y=.012 * waving * sin(TAU * t * 2.4))
+    if name == "Pet":
+        lean = pose(STAND, root_z=.006, spine_pitch=.06, chest_pitch=-.02, pelvis_pitch=.06,
+                    head_nod=-.18, head_roll=.25, neck_pitch=.12, lid_L=.65, lid_R=.65, ear_out=.18,
+                    tail_pitch=1.15, tail_bend=-.02, tail_tip=.25)
+        p = seq(t, [(0, STAND), (.5, lean), (2.4, lean), (3.0, STAND)])
+        rub = window(t, .5, .7, 2.2, 2.4)
+        p = add(p, head_roll=.12 * rub * sin(TAU * t * .8), root_x=.005 * rub * sin(TAU * t * .8))
+        return add(p, tail_wave=.06 * rub, tail_phase=TAU * t * 7)     # happy tail quiver
+    if name == "Tilt":
+        tilt = pose(STAND, head_roll=.42, head_yaw=-.08, head_nod=-.06, ear_back=-.12, neck_pitch=.06)
+        return seq(t, [(0, STAND), (.35, tilt), (1.4, tilt), (2.0, STAND)])
+    if name == "Happy":
+        glad = pose(STAND, tail_pitch=1.2, tail_bend=-.03, tail_tip=.35, head_nod=-.1, ear_out=-.05, spine_pitch=.03)
+        p = seq(t, [(0, STAND), (.4, glad), (2.5, glad), (3.0, STAND)])
+        knead = window(t, .5, .7, 2.3, 2.5)
+        p = add(p, FL_z=.018 * knead * max(0, sin(TAU * t * 1.6)), FR_z=.018 * knead * max(0, -sin(TAU * t * 1.6)),
+                FL_paw=-.4 * knead * max(0, sin(TAU * t * 1.6)), FR_paw=-.4 * knead * max(0, -sin(TAU * t * 1.6)),
+                root_roll=.02 * knead * sin(TAU * t * 1.6), tail_wave=.05 * knead, tail_phase=TAU * t * 6)
+        slow = window(t, 1.0, 1.25, 1.7, 2.0)
+        return add(p, lid_L=.85 * slow, lid_R=.85 * slow)
+    if name == "Eat":
+        p = seq(t, [(0, STAND), (.7, CROUCH), (5.2, CROUCH), (6.0, STAND)])
+        eating = window(t, .8, 1.0, 5.0, 5.2)
+        chew = sin(TAU * t * 2.6)
+        lift = window(t, 2.2, 2.5, 3.3, 3.6) + window(t, 4.0, 4.2, 4.5, 4.7)     # lift head to chew
+        p = add(p, neck_pitch=.22 * lift, head_nod=-.35 * lift, head_roll=.35 * lift,
+                jaw=eating * (.10 + .10 * chew), head_yaw=.05 * eating * chew)
+        p = blink(p, t, [3.0])
+        return add(p, tail_tip=.3 * pulse(t, 2.8, .3), ear_out=.1 * eating)
+    if name == "Drink":
+        sip = pose(CROUCH, neck_pitch=-.95, head_nod=1.05)
+        p = seq(t, [(0, STAND), (.7, sip), (4.3, sip), (5.0, STAND)])
+        lap = window(t, .8, .9, 4.1, 4.3)
+        p = add(p, head_nod=.05 * lap * sin(TAU * t * 4), neck_pitch=.03 * lap * sin(TAU * t * 4 - .5),
+                jaw=lap * (.06 + .06 * sin(TAU * t * 4)))
+        p = blink(p, t, [2.4])
+        return add(p, tail_tip=.3 * pulse(t, 3.1, .3))
+    if name == "Play":
+        stalk = legs(pose(CROUCH, neck_pitch=-.15, head_nod=.25, root_z=-.085, ear_out=-.05,
+                          tail_pitch=-.05, tail_yaw=.1, tail_sweep=0, tail_tip=.3),
+                     F=dict(x=-.005, paw=.35))
+        pounce = legs(pose(STAND, root_x=.045, root_z=.025, root_pitch=-.10, head_yaw=FORWARD, head_nod=.55,
+                           tail_pitch=.4, tail_yaw=0), F=dict(x=.080, z=.040, paw=-.2), H=dict(x=.030, z=.015))
+        bat = legs(pose(HALF_SIT, root_x=.035, root_pitch=.36, root_z=-.090, head_yaw=FORWARD - .1, head_nod=.65,
+                        tail_pitch=-.1, tail_yaw=.5), F=dict(x=.040), H=dict(x=.080, paw=.6))
+        p = seq(t, [(0, STAND), (.6, stalk), (1.5, stalk), (1.75, pounce), (2.0, bat), (4.6, bat),
+                    (5.3, HALF_SIT), (6.0, STAND)])
+        wig = window(t, .9, 1.0, 1.45, 1.55)
+        p = add(p, pelvis_yaw=.10 * wig * sin(TAU * t * 6), root_y=.004 * wig * sin(TAU * t * 6),
+                tail_wave=.12 * wig, tail_phase=TAU * t * 3)
+        swipes = (("FR", 2.35), ("FL", 3.05), ("FR", 3.75), ("FR", 4.15))
+        for leg, at in swipes:
+            s = pulse(t, at, .22)
+            p = add(p, **{leg + "_z": .060 * s, leg + "_x": .070 * s, leg + "_paw": -.9 * s + .6 * pulse(t, at + .08, .1)})
+        # ball: rolls in front, gets batted around
+        bx = .27 - .03 * ramp(t, 1.6, 1.85) + .05 * ramp(t, 2.38, 2.6) - .04 * ramp(t, 3.08, 3.3) + .045 * ramp(t, 3.78, 4.0) - .02 * ramp(t, 4.18, 4.4)
+        by = -.04 - .02 * ramp(t, 2.38, 2.6) + .03 * ramp(t, 3.08, 3.3) - .015 * ramp(t, 3.78, 4.0)
+        p.update(toy_x=bx, toy_y=by, toy_z=.025 + .02 * pulse(t, 2.5, .1) + .015 * pulse(t, 3.9, .1))
+        return p
+    raise KeyError(name)
+
+
+# ---------------------------------------------------------------- rig evaluation
+def R(axis, angle):
+    return Matrix.Rotation(angle, 3, axis)
+
+def about(point, rotation3, matrix):
+    return Matrix.Translation(point) @ rotation3.to_4x4() @ Matrix.Translation(-point) @ matrix
+
+def point_bone(base, direction):
+    origin = base.translation.copy()
+    delta = (base.to_3x3() @ Vector((0, 1, 0))).rotation_difference(direction)
+    return Matrix.Translation(origin) @ delta.to_matrix().to_4x4() @ Matrix.Translation(-origin) @ base
+
+
+class Rig:
+    def __init__(self, rig, rest, parents, legs_def):
+        self.rig, self.rest, self.parents, self.legs = rig, rest, parents, legs_def
+        bones = rig.pose.bones
+        self.order = list(rest)
+        self.rest_m = {n: bones[n].bone.matrix_local.copy() for n in self.order}
+        self.rel = {n: self.rest_m[p].inverted() @ self.rest_m[n] if p else self.rest_m[n].copy()
+                    for n, p in parents.items()}
+        self.tail = [n for n in self.order if n.startswith("Tail")]
+
+    def delta(self, matrices, name):
+        return matrices[name].to_3x3() @ self.rest_m[name].to_3x3().inverted()
+
+    def evaluate(self, p):
+        I = Matrix.Identity(4)
+        M = {}
+        for name in self.order:
+            parent = self.parents[name]
+            base = (M[parent] if parent else I) @ self.rel[name]
+            if name == "Root":
+                pivot = Vector((-.15, 0, .20))
+                rot = R("Z", p["root_yaw"]) @ R("X", p["root_roll"]) @ R("Y", -p["root_pitch"])
+                M[name] = Matrix.Translation((p["root_x"], p["root_y"], p["root_z"])) @ about(pivot, rot, base)
+            elif name in ("Pelvis", "Spine", "Chest", "Neck"):
+                key = name.lower()
+                yaw = p.get(key + "_yaw", 0) + (.40 * p["head_yaw"] if name == "Neck" else 0)
+                local = R("Z", yaw) @ R("Y", -p[key + "_pitch"]) @ R("X", p.get(key + "_roll", 0))
+                D = self.delta(M, parent)
+                M[name] = about(base.translation, D @ local @ D.inverted(), base)
+            elif name == "Head":
+                absolute = R("Z", p["head_yaw"]) @ R("X", p["head_nod"]) @ R("Y", p["head_roll"])
+                M[name] = Matrix.Translation(base.translation) @ (absolute @ self.rest_m[name].to_3x3()).to_4x4()
+            elif name in ("Jaw", "Ear.L", "Ear.R"):
+                D = self.delta(M, "Head")
+                if name == "Jaw":
+                    local = R("X", p["jaw"] * .5)
+                else:
+                    side = 1 if name == "Ear.L" else -1
+                    local = R("X", -(p["ear_back"] + p["ear_" + name[-1]])) @ R("Y", side * p["ear_out"])
+                M[name] = about(base.translation, D @ local @ D.inverted(), base)
+            elif name.startswith("Lid."):
+                close = .92 * clamp(p["lid_" + name[-1]])
+                M[name] = base @ Matrix.Diagonal((1, 1 - close, 1, 1))
+            elif name in self.tail:
+                M[name] = point_bone(base, self.tail_direction(p, self.tail.index(name), base.translation))
+            elif name in ("Toy", "Bowl"):
+                spot = Vector((p["toy_x"], p["toy_y"], p["toy_z"])) if name == "Toy" else BOWL
+                M[name] = Matrix.Translation(spot) @ self.rest_m[name]
+            else:
+                M[name] = base
+        for key, label in LEG_KEYS.items():
+            self.solve_leg(M, p, key, label)
+        return M
+
+    def tail_direction(self, p, i, start):
+        pitch = p["tail_pitch"] + i * p["tail_bend"] + (p["tail_tip"] * (i - 3) / 2 if i >= 4 else 0)
+        yaw = p["tail_yaw"] + i * p["tail_sweep"] + p["tail_wave"] * (1 + .35 * i) * sin(p["tail_phase"] - .7 * i)
+        d = R("Z", yaw) @ Vector((-cos(pitch), 0, sin(pitch)))
+        a, b = self.rest[self.tail[i]]
+        length = (b - a).length
+        floor = .014
+        if start.z + d.z * length < floor:          # rest the tail on the ground
+            dz = (floor - start.z) / length
+            flat = Vector((d.x, d.y, 0))
+            flat.normalize()
+            d = flat * sqrt(max(0, 1 - dz * dz)) + Vector((0, 0, dz))
+        return d
+
+    def solve_leg(self, M, p, key, label):
+        hip, knee, ankle, toe, parent = self.legs[label]
+        upper, lower, paw = label + "Upper", label + "Lower", label + "Paw"
+        hip, knee, ankle, toe = (Vector(v) for v in (hip, knee, ankle, toe))
+        paw_rest = toe - ankle
+        target_toe = toe + Vector((p[key + "_x"], p[key + "_y"], p[key + "_z"]))
+        target_toe.z = max(target_toe.z, toe.z)
+        paw_dir = R("Y", -p[key + "_paw"]) @ paw_rest
+        target = target_toe - paw_dir
+
+        base = M[parent] @ self.rel[upper]
+        if key[0] == "F":
+            base = Matrix.Translation((p[key + "_sx"], 0, p[key + "_sz"])) @ base
+        start = base.translation.copy()
+        a, b = (knee - hip).length, (ankle - knee).length
+        line = ankle - hip
+        bend = knee - hip - line * (knee - hip).dot(line) / line.length_squared
+        bend = self.delta(M, parent) @ bend
+        to = target - start
+        direction = to.normalized()
+        reach = clamp(to.length, abs(a - b) + .0005, a + b - .0005)
+        side = bend - direction * bend.dot(direction)
+        if side.length < 1e-6:
+            side = direction.orthogonal()
+        along = (a * a - b * b + reach * reach) / (2 * reach)
+        corner = start + direction * along + side.normalized() * sqrt(max(0, a * a - along * along))
+        end = start + direction * reach
+        M[upper] = point_bone(base, corner - start)
+        M[lower] = point_bone(M[upper] @ self.rel[lower], end - corner)
+        M[paw] = point_bone(M[lower] @ self.rel[paw], paw_dir)
+
+
+# ---------------------------------------------------------------- helper bones and baking
+def ensure_helper_bones(rig):
+    """Non-deforming nodes the app attaches its toy ball and bowl to."""
+    if all(n in rig.data.bones for n in ("Toy", "Bowl")):
+        return
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name in ("Toy", "Bowl"):
+        if name not in rig.data.edit_bones:
+            b = rig.data.edit_bones.new(name)
+            b.head, b.tail = (0, 0, 0), (0, 0, .04)
+            b.use_deform = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def animate(rig, rest, parents, legs_def, scene):
+    ensure_helper_bones(rig)
+    for name in ("Toy", "Bowl"):
+        if name not in rest:
+            bone = rig.data.bones[name]
+            rest[name] = (bone.head_local.copy(), bone.tail_local.copy())
+            parents[name] = None
+    scene.render.fps = FPS
+    model = Rig(rig, rest, parents, legs_def)
+    # Put the bowl where the chin actually is while eating, so the mouth meets the food.
+    global BOWL
+    M = model.evaluate(clip_pose("Eat", 1.5))
+    jaw_len = (rest["Jaw"][1] - rest["Jaw"][0]).length
+    chin = M["Jaw"] @ Vector((0, jaw_len, 0))
+    BOWL = Vector((chin.x + .012, chin.y, 0))
+    print("Chin while eating", tuple(round(v, 3) for v in chin), flush=True)
+    bones =[rig.pose.bones[n] for n in model.order]
+    animation = rig.animation_data_create()
+    rig["animation_source"] = "Keyframed key poses with gait cycles and two-bone paw IK (scripts/blender/animate_cat.py)."
+    rig["source_forward"] = "+X"
+    I = Matrix.Identity(4)
+    for clip, duration in CLIPS.items():
+        action = bpy.data.actions.new(clip)
+        action.use_fake_user = True
+        animation.action = action
+        frames = max(2, round(duration * FPS))
+        step = 1 if duration < 1.5 else 2
+        keys = sorted({*range(1, frames + 2, step), frames + 1})
+        for index in keys:
+            t = (index - 1) / FPS
+            if clip in LOOPS:
+                t %= duration
+            M = model.evaluate(clip_pose(clip, min(t, duration)))
+            for bone in bones:
+                parent = parents[bone.name]
+                pose_base = (M[parent] if parent else I) @ model.rel[bone.name]
+                loc, rot, scale = (pose_base.inverted() @ M[bone.name]).decompose()
+                if bone.rotation_quaternion.dot(rot) < 0:
+                    rot.negate()
+                bone.location = loc
+                bone.rotation_mode = "QUATERNION"
+                bone.rotation_quaternion = rot
+                bone.scale = scale
+                bone.keyframe_insert("location", frame=index, group=bone.name)
+                bone.keyframe_insert("rotation_quaternion", frame=index, group=bone.name)
+                if bone.name.startswith("Lid."):
+                    bone.keyframe_insert("scale", frame=index, group=bone.name)
+        print("Generated", clip, frames + 1, flush=True)
+        animation.action = None
+    scene.frame_set(1)
+    return {
+        "clips": {name: round(d * 1000) for name, d in CLIPS.items()},
+        "loops": sorted(LOOPS),
+        "walkSpeed": WALK["travel"] / (WALK["duty"] * WALK["duration"]),
+        "runSpeed": RUN["travel"] / (RUN["duty"] * RUN["duration"]),
+        "bowl": list(BOWL),
+    }

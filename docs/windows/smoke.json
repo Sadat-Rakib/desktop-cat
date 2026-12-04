@@ -1,0 +1,143 @@
+{
+  "launches": [
+    1891
+  ],
+  "settings": [
+    "Rename, feed, pet, play, stats",
+    "Pomodoro, task creation/removal, reminder bubble and snooze, quiet hours",
+    "Persisted after full Electron restart"
+  ],
+  "errors": [],
+  "metrics": [
+    [
+      {
+        "type": "Browser",
+        "pid": 35724,
+        "cpu": 0.1531431391277928,
+        "workingSetKiB": 109072
+      },
+      {
+        "type": "GPU",
+        "pid": 28620,
+        "cpu": 0.38437343914618877,
+        "workingSetKiB": 148104
+      },
+      {
+        "type": "Utility",
+        "pid": 29676,
+        "cpu": 0,
+        "workingSetKiB": 45748
+      },
+      {
+        "type": "Tab",
+        "pid": 15660,
+        "cpu": 0.38921021348775453,
+        "workingSetKiB": 170600
+      }
+    ],
+    [
+      {
+        "type": "Browser",
+        "pid": 35724,
+        "cpu": 0.07317018788647535,
+        "workingSetKiB": 109072
+      },
+      {
+        "type": "GPU",
+        "pid": 28620,
+        "cpu": 0.41150937973817997,
+        "workingSetKiB": 148124
+      },
+      {
+        "type": "Utility",
+        "pid": 29676,
+        "cpu": 0.03887396806834286,
+        "workingSetKiB": 45760
+      },
+      {
+        "type": "Tab",
+        "pid": 15660,
+        "cpu": 0.4183741984717694,
+        "workingSetKiB": 170636
+      }
+    ],
+    [
+      {
+        "type": "Browser",
+        "pid": 35724,
+        "cpu": 0.16513244087197218,
+        "workingSetKiB": 109092
+      },
+      {
+        "type": "GPU",
+        "pid": 28620,
+        "cpu": 0.4397867482731348,
+        "workingSetKiB": 148116
+      },
+      {
+        "type": "Utility",
+        "pid": 29676,
+        "cpu": 0,
+        "workingSetKiB": 45760
+      },
+      {
+        "type": "Tab",
+        "pid": 15660,
+        "cpu": 0.4334495830473052,
+        "workingSetKiB": 170844
+      }
+    ],
+    [
+      {
+        "type": "Browser",
+        "pid": 35724,
+        "cpu": 0.07235059851487692,
+        "workingSetKiB": 109156
+      },
+      {
+        "type": "GPU",
+        "pid": 28620,
+        "cpu": 0.42147563838574664,
+        "workingSetKiB": 127768
+      },
+      {
+        "type": "Utility",
+        "pid": 29676,
+        "cpu": 0.041536486895071646,
+        "workingSetKiB": 45776
+      },
+      {
+        "type": "Tab",
+        "pid": 15660,
+        "cpu": 0.46107686211813254,
+        "workingSetKiB": 170912
+      }
+    ],
+    [
+      {
+        "type": "Browser",
+        "pid": 35724,
+        "cpu": 0.07213789686945211,
+        "workingSetKiB": 109224
+      },
+      {
+        "type": "GPU",
+        "pid": 28620,
+        "cpu": 0.410957636819357,
+        "workingSetKiB": 127788
+      },
+      {
+        "type": "Utility",
+        "pid": 29676,
+        "cpu": 0,
+        "workingSetKiB": 45776
+      },
+      {
+        "type": "Tab",
+        "pid": 15660,
+        "cpu": 0.4589975962202636,
+        "workingSetKiB": 171452
+      }
+    ]
+  ]
+}

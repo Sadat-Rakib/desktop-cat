@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desktop Cat: a real little cat for your Windows desktop</title>
+  <meta name="description" content="A 3D tabby that wanders your Windows desktop, naps, eats, drinks and plays with yarn. Free, offline, no account.">
+  <link rel="icon" href="./favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#"><span class="mark" aria-hidden="true">🐾</span> Desktop Cat</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Sadat-Rakib/desktop-cat">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="pitch">
+        <p class="eyebrow">Free for Windows 10 &amp; 11</p>
+        <h1>A real little cat<br>for your desktop.</h1>
+        <p class="lede">A 3D tabby that strolls along your screen, curls up for naps, eats from its bowl, laps water and bats a ball of yarn — while staying out of the way of your work.</p>
+        <div class="cta">
+          <a class="button primary" href="https://github.com/Sadat-Rakib/desktop-cat/releases/latest/download/DesktopCat-Setup.exe">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16" /></svg>
+            Download for Windows
+          </a>
+          <a class="button ghost" href="https://github.com/Sadat-Rakib/desktop-cat/releases/latest/download/DesktopCat-Portable.exe">Portable version</a>
+        </div>
+        <p class="fine">Version <span data-version>0.2.0</span> · about 110 MB · no account, works offline</p>
+      </div>
+
+      <figure class="stage" aria-label="Interactive 3D cat">
+        <div class="viewport" id="cat">
+          <div class="loading" id="loading"><span class="dot"></span><span id="progress">Waking the cat…</span></div>
+        </div>
+        <figcaption>
+          <p class="try">Try it here — this is the same cat that lives on your desktop.</p>
+          <div class="controls" role="group" aria-label="Cat actions">
+            <button data-act="Eat">🍗 Feed</button>
+            <button data-act="Drink">💧 Water</button>
+            <button data-act="Play">🧶 Play</button>
+            <button data-act="Pet">✋ Pet</button>
+            <button data-act="Walk">🐾 Walk</button>
+            <button data-act="SitDown">🪑 Sit</button>
+            <button data-act="Lie">💤 Nap</button>
+            <button data-act="Groom">👅 Groom</button>
+            <button data-act="Stretch">🙆 Stretch</button>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="features" id="features">
+      <h2>Moves like a cat, not a sticker.</h2>
+      <div class="grid">
+        <article>
+          <h3>Animated by hand-built poses</h3>
+          <p>Walks with a real cat's footfall pattern, gallops, sits on its haunches with its tail wrapped round its paws, and naps in a loaf. 23 animations in all.</p>
+        </article>
+        <article>
+          <h3>Feed it, water it, play with it</h3>
+          <p>Right-click the cat to fill its food bowl, give it water or toss it a ball of yarn. Stroke it with your mouse and it leans into your hand.</p>
+        </article>
+        <article>
+          <h3>Stays out of your way</h3>
+          <p>Clicks pass straight through everywhere except the cat. It hides when you go fullscreen and you can tell it to stay in one spot.</p>
+        </article>
+        <article>
+          <h3>A gentle desk buddy</h3>
+          <p>Optional nudges to drink water, rest your eyes or take a break, plus a focus timer and quiet hours. All off until you turn them on.</p>
+        </article>
+        <article>
+          <h3>Light on your PC</h3>
+          <p>Runs at around 1–2% CPU, slows down when the cat is resting and stops drawing entirely while it is hidden.</p>
+        </article>
+        <article>
+          <h3>Private by design</h3>
+          <p>No account, no tracking, no internet needed. Your cat's name, mood and settings stay on your computer.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="install" id="install">
+      <h2>Install in a minute</h2>
+      <ol>
+        <li><strong>Download</strong> <a href="https://github.com/Sadat-Rakib/desktop-cat/releases/latest/download/DesktopCat-Setup.exe">DesktopCat-Setup.exe</a> and open it.</li>
+        <li><strong>If Windows says “Windows protected your PC”</strong>, click <em>More info</em> → <em>Run anyway</em>. The app is free and open source but not yet code-signed.</li>
+        <li><strong>Meet your cat.</strong> It appears on your desktop. Right-click it for food, water and toys; double-click the tray icon for settings.</li>
+      </ol>
+      <p class="fine">Prefer not to install? The <a href="https://github.com/Sadat-Rakib/desktop-cat/releases/latest/download/DesktopCat-Portable.exe">portable version</a> runs straight from the file. To remove the installed app, use Settings → Apps → Installed apps.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Desktop Cat is open source. <a href="https://github.com/Sadat-Rakib/desktop-cat">Source, issues and releases on GitHub</a>.</p>
+  </footer>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

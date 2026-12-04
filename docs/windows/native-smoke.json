@@ -1,0 +1,176 @@
+{
+  "tests": [
+    "Transparent overlay passed a real Win32 click to the underlying test window",
+    "Real Win32 cat click increased affection without giving the overlay focus",
+    "Real Win32 drag moved the overlay without leaking the click",
+    "Foreground fullscreen hid and restored the real overlay",
+    "Autonomous walking moved the Win32 overlay without user input",
+    "Stay here stopped autonomous movement",
+    "Injected Electron suspend and resume events preserved the running overlay",
+    "Moved to 2 real monitor work areas and checked DPI conversion"
+  ],
+  "hardware": {
+    "gpu": {
+      "auxAttributes": {
+        "amdSwitchable": false,
+        "canSupportThreadedTextureMailbox": false,
+        "directMLFeatureLevel": "Not supported",
+        "dx12FeatureLevel": "Not supported",
+        "glImplementationParts": "(gl=none,angle=none)",
+        "glResetNotificationStrategy": 0,
+        "inProcessGpu": true,
+        "initializationTime": 0,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "optimus": false,
+        "overlayInfo": {
+          "bgra8OverlaySupport": "NONE",
+          "directComposition": false,
+          "nv12OverlaySupport": "NONE",
+          "p010OverlaySupport": "NONE",
+          "rgb10a2OverlaySupport": "NONE",
+          "supportsOverlays": false,
+          "yuy2OverlaySupport": "NONE"
+        },
+        "passthroughCmdDecoder": false,
+        "sandboxed": false,
+        "skiaBackendType": "None",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported"
+      },
+      "gpuDevice": [
+        {
+          "active": false,
+          "deviceId": 10464,
+          "deviceString": "NVIDIA GeForce RTX 4060 Laptop GPU",
+          "driverVersion": "32.0.15.6607",
+          "gpuPreference": 3,
+          "revision": 161,
+          "subSysId": 418189379,
+          "vendorId": 4318
+        },
+        {
+          "active": false,
+          "deviceId": 42920,
+          "deviceString": "Intel(R) UHD Graphics",
+          "driverVersion": "32.0.101.6790",
+          "gpuPreference": 2,
+          "revision": 4,
+          "subSysId": 418189379,
+          "vendorId": 32902
+        },
+        {
+          "active": false,
+          "deviceId": 140,
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVersion": "10.0.26100.10068",
+          "gpuPreference": 0,
+          "revision": 0,
+          "subSysId": 0,
+          "vendorId": 5140
+        }
+      ]
+    },
+    "displays": [
+      {
+        "width": 1536,
+        "height": 864,
+        "scale": 1.25
+      },
+      {
+        "width": 1920,
+        "height": 1080,
+        "scale": 1
+      }
+    ]
+  },
+  "fps": "5",
+  "diagnostic": {
+    "first": {
+      "area": {
+        "x": 1194,
+        "y": 532,
+        "width": 306,
+        "height": 284
+      },
+      "display": {
+        "accelerometerSupport": "unknown",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1536,
+          "height": 864
+        },
+        "colorDepth": 32,
+        "colorSpace": "{primaries:BT709, transfer:SRGB, matrix:RGB, range:FULL}",
+        "depthPerComponent": 8,
+        "detected": true,
+        "displayFrequency": 60,
+        "id": 3834043800,
+        "internal": true,
+        "label": "NE156FHM-NX6",
+        "maximumCursorSize": {
+          "width": 0,
+          "height": 0
+        },
+        "monochrome": false,
+        "nativeOrigin": {
+          "x": 0,
+          "y": 0
+        },
+        "rotation": 0,
+        "scaleFactor": 1.25,
+        "size": {
+          "width": 1536,
+          "height": 864
+        },
+        "workArea": {
+          "x": 0,
+          "y": 0,
+          "width": 1536,
+          "height": 816
+        },
+        "workAreaSize": {
+          "width": 1536,
+          "height": 816
+        },
+        "touchSupport": "unknown"
+      },
+      "visible": true,
+      "physical": {
+        "x": 1493,
+        "y": 665,
+        "width": 383,
+        "height": 355
+      }
+    },
+    "empty": {
+      "x": 1505,
+      "y": 686
+    },
+    "body": {
+      "x": 1688,
+      "y": 885
+    },
+    "foreground": "6080",
+    "outsideHit": "19276 Desktop Cat Windows test surface",
+    "emptyHit": "19276 Desktop Cat Windows test surface",
+    "cursor": {
+      "x": 1159,
+      "y": 504
+    },
+    "bodyHit": "19276 Desktop Cat",
+    "bodyCursor": {
+      "x": 1350,
+      "y": 708
+    },
+    "bodyRay": "true"
+  }
+}

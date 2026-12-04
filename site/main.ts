@@ -1,0 +1,163 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { createProps } from '../src/renderer/props'
+
+const host = document.getElementById('cat')!
+const loading = document.getElementById('loading')!
+const progressLabel = document.getElementById('progress')!
+const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-act]')]
+
+const loops = new Set(['Idle', 'Walk', 'Sit', 'Sleep'])
+const holds: Record<string, number> = { Sit: 6, Sleep: 7, Walk: 3.2 }
+const after: Record<string, string> = { SitDown: 'Sit', Sit: 'Stand', Lie: 'Sleep', Sleep: 'Wake', Jump: 'Land' }
+const seated = new Set(['SitDown', 'Sit']), asleep = new Set(['Lie', 'Sleep'])
+const whims = ['Tail', 'Tilt', 'SitDown', 'Groom', 'Yawn', 'Stretch', 'Walk', 'Happy', 'Walk']
+const WALK_SPEED = 0.2419 // metres per second at the planted paw; matches assets/processed/clips.json
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+renderer.outputColorSpace = THREE.SRGBColorSpace
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.1
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+host.prepend(renderer.domElement)
+
+const scene = new THREE.Scene()
+const camera = new THREE.OrthographicCamera(-.48, .48, .36, -.36, .05, 8)
+camera.position.set(.18, .55, 1.8)
+camera.lookAt(0, .2, 0)
+scene.add(new THREE.HemisphereLight(0xfff6ea, 0xb8a58c, 1.35))
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.1)
+sun.position.set(.4, 1.3, .7)
+sun.castShadow = true
+sun.shadow.mapSize.set(1024, 1024)
+Object.assign(sun.shadow.camera, { left: -.7, right: .7, top: .7, bottom: -.7, near: .1, far: 4 })
+sun.shadow.bias = -.0008
+sun.shadow.radius = 4
+const fill = new THREE.DirectionalLight(0xe6edff, .7)
+fill.position.set(-.6, .4, -.5)
+scene.add(sun, fill)
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.ShadowMaterial({ opacity: .16 }))
+floor.rotation.x = -Math.PI / 2
+floor.receiveShadow = true
+scene.add(floor)
+
+const pivot = new THREE.Group()
+scene.add(pivot)
+const props = createProps()
+let mixer: THREE.AnimationMixer | undefined
+let active: THREE.AnimationAction | undefined
+let pose = 'Idle'
+let poseTime = 0
+let queued: string | undefined
+let idleFor = 0
+let facing = 1
+const clips = new Map<string, THREE.AnimationClip>()
+const hitMeshes: THREE.Object3D[] = []
+
+function size() {
+  const { clientWidth: w, clientHeight: h } = host
+  renderer.setSize(w, h, false)
+  const aspect = w / h
+  camera.left = -.36 * aspect; camera.right = .36 * aspect
+  camera.top = .40; camera.bottom = -.32
+  camera.updateProjectionMatrix()
+}
+new ResizeObserver(size).observe(host)
+size()
+
+function play(name: string) {
+  const clip = clips.get(name)
+  if (!mixer || !clip) return
+  const action = mixer.clipAction(clip)
+  action.reset()
+  action.setLoop(loops.has(name) ? THREE.LoopRepeat : THREE.LoopOnce, Infinity)
+  action.clampWhenFinished = true
+  action.fadeIn(.25).play()
+  if (active && active !== action) active.fadeOut(.25)
+  active = action
+  pose = name
+  poseTime = 0
+  idleFor = 0
+  for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.act === name || (b.dataset.act === 'SitDown' && name === 'Sit') || (b.dataset.act === 'Lie' && name === 'Sleep')))
+}
+
+/** Ask for an action, getting up first if the cat is sitting or asleep. */
+function request(name: string) {
+  if (name === pose) return
+  if (seated.has(pose) && !seated.has(name)) { queued = name; play('Stand'); return }
+  if (asleep.has(pose) && !asleep.has(name)) { queued = name; play('Wake'); return }
+  if (name === 'Walk') {
+    const x = pivot.position.x
+    if ((facing > 0 && x > .08) || (facing < 0 && x < -.08)) { facing = -facing; queued = 'Walk'; play('Turn'); return }
+  }
+  play(name)
+}
+
+function advance(dt: number) {
+  if (!active) return
+  poseTime += dt
+  const length = active.getClip().duration
+  const done = loops.has(pose) ? poseTime >= (holds[pose] ?? Infinity) : poseTime >= length
+  if (pose === 'Walk') {
+    pivot.position.x = THREE.MathUtils.clamp(pivot.position.x + facing * WALK_SPEED * dt, -.16, .16)
+    if (Math.abs(pivot.position.x) >= .16) { play('Idle'); return }
+  }
+  if (done) {
+    const next = queued ?? after[pose] ?? 'Idle'
+    queued = undefined
+    play(next)
+  }
+  if (pose === 'Idle') {
+    idleFor += dt
+    if (idleFor > 8) request(whims[Math.floor(Math.random() * whims.length)])
+  }
+}
+
+const clock = new THREE.Clock()
+function frame() {
+  requestAnimationFrame(frame)
+  const dt = Math.min(clock.getDelta(), .1)
+  const target = facing > 0 ? -.12 : Math.PI + .12
+  pivot.rotation.y += Math.atan2(Math.sin(target - pivot.rotation.y), Math.cos(target - pivot.rotation.y)) * Math.min(1, dt * 5)
+  advance(dt)
+  mixer?.update(dt)
+  if (active) props.update(pose, active.time / active.getClip().duration, performance.now() / 1000)
+  renderer.render(scene, camera)
+}
+
+const ray = new THREE.Raycaster()
+renderer.domElement.addEventListener('click', event => {
+  const rect = renderer.domElement.getBoundingClientRect()
+  ray.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1), camera)
+  if (ray.intersectObjects(hitMeshes, false).length) request('Pet')
+})
+for (const button of buttons) button.addEventListener('click', () => request(button.dataset.act!))
+buttons.forEach(b => (b.disabled = true))
+
+new GLTFLoader().load('./cat.glb', gltf => {
+  const model = gltf.scene
+  model.traverse(part => {
+    if (part instanceof THREE.Mesh) {
+      const cornea = !Array.isArray(part.material) && part.material.name === 'Cornea1'
+      part.castShadow = !cornea
+      if (!cornea) hitMeshes.push(part)
+      part.frustumCulled = false
+    }
+  })
+  model.position.x = -.05
+  pivot.add(model)
+  props.attach(model)
+  mixer = new THREE.AnimationMixer(model)
+  for (const clip of gltf.animations) clips.set(clip.name, clip)
+  loading.remove()
+  buttons.forEach(b => (b.disabled = false))
+  play('Idle')
+}, event => {
+  if (event.total) progressLabel.textContent = `Waking the cat… ${Math.round(event.loaded / event.total * 100)}%`
+}, error => {
+  progressLabel.textContent = 'The cat could not be loaded. Try refreshing.'
+  console.error(error)
+})
+frame()

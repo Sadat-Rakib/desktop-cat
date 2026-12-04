@@ -1,0 +1,84 @@
+{
+  "name": "desktop-cat",
+  "version": "0.2.0",
+  "description": "A 3D tabby cat that lives on your Windows desktop",
+  "author": "Desktop Cat",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "tsc --noEmit && electron-vite build",
+    "start": "electron .",
+    "test": "vitest run",
+    "pack": "npm run build && electron-builder --win nsis portable --x64",
+    "site:prep": "node -e \"require('fs').copyFileSync('assets/processed/cat.glb','site/public/cat.glb')\"",
+    "site:dev": "npm run site:prep && vite --config site/vite.config.ts",
+    "site:build": "npm run site:prep && vite build --config site/vite.config.ts"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.183.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.183.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "electron": "42.0.1",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^5.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.0.0",
+    "vitest": "^4.0.0",
+    "@playwright/test": "^1.56.0"
+  },
+  "build": {
+    "appId": "local.desktopcat.companion",
+    "productName": "Desktop Cat",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "assets/processed/cat.glb",
+        "to": "cat.glb"
+      },
+      {
+        "from": "build",
+        "to": ".",
+        "filter": [
+          "icon.ico",
+          "tray.png",
+          "WindowProbe.exe"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "DesktopCat-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "DesktopCat-Portable.exe"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sadat-Rakib/desktop-cat.git"
+  },
+  "license": "MIT"
+}

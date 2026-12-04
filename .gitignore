@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+work/
+*.blend1
+# Regenerated from assets/original/33eqw.skp by scripts/blender/process.ps1 (over GitHub's 100 MB limit)
+assets/processed/original-import.blend
+# Same SketchUp file as assets/original/33eqw.skp, archived
+34-cat3d.rar
+scripts/blender/__pycache__/
+site/public/cat.glb
+site-dist/

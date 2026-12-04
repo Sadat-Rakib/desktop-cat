@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "landing", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--config", "site/vite.config.ts", "--port", "4610", "--strictPort"], "port": 4610 }
+  ]
+}

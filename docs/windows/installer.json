@@ -1,0 +1,9 @@
+﻿{
+    "installed":  true,
+    "packagedSmoke":  true,
+    "removed":  true,
+    "registrationRemoved":  true,
+    "startupRegistered":  true,
+    "startupRemoved":  true,
+    "version":  "0.1.0"
+}

@@ -1,0 +1,329 @@
+{
+  "host": {
+    "processor": "13th Gen Intel(R) Core(TM) i7-13620H",
+    "logicalProcessors": 16,
+    "webgl": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "scenarios": {
+    "idle": {
+      "samples": [
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.4331435652675344,
+          "electronPercent": 1.4301195890497047,
+          "workingMiB": 492.44921875
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.1427638282913288,
+          "electronPercent": 1.1423602630033107,
+          "workingMiB": 490.13671875
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 0.9610378355615727,
+          "electronPercent": 0.9612896902782098,
+          "workingMiB": 490.33984375
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.0074064123659046,
+          "electronPercent": 1.0083267224307255,
+          "workingMiB": 490.484375
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.0282718728673272,
+          "electronPercent": 1.028205208585356,
+          "workingMiB": 474.76171875
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.075590084651023,
+          "electronPercent": 1.075107079248919,
+          "workingMiB": 475.1484375
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.175834476665446,
+          "electronPercent": 1.1757641560282566,
+          "workingMiB": 475.0703125
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.0154910063426401,
+          "electronPercent": 1.0159007924089165,
+          "workingMiB": 475.5625
+        }
+      ],
+      "privateWorkingMiB": 199.90625,
+      "gpuEngines": [
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_0_engtype_3D",
+          "UtilizationPercentage": 1
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_1_engtype_LegacyOverlay",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_2_engtype_VideoDecode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_3_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_4_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_5_engtype_Security",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_6_engtype_VideoEncode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_7_engtype_VideoProcessing",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_8_engtype_VR",
+          "UtilizationPercentage": 0
+        }
+      ]
+    },
+    "walking": {
+      "samples": [
+        {
+          "pose": "Walk",
+          "fps": 30,
+          "cpuPercent": 1.7688037669835892,
+          "electronPercent": 1.7700437578416537,
+          "workingMiB": 478.51953125
+        },
+        {
+          "pose": "Walk",
+          "fps": 30,
+          "cpuPercent": 1.4804735133447813,
+          "electronPercent": 1.4798141942833616,
+          "workingMiB": 478.78515625
+        },
+        {
+          "pose": "Walk",
+          "fps": 30,
+          "cpuPercent": 1.5846134455228893,
+          "electronPercent": 1.584703839754268,
+          "workingMiB": 479.2578125
+        }
+      ],
+      "privateWorkingMiB": 206.7265625,
+      "gpuEngines": [
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_0_engtype_3D",
+          "UtilizationPercentage": 3
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_1_engtype_LegacyOverlay",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_2_engtype_VideoDecode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_3_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_4_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_5_engtype_Security",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_6_engtype_VideoEncode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_7_engtype_VideoProcessing",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_8_engtype_VR",
+          "UtilizationPercentage": 0
+        }
+      ]
+    },
+    "hidden": {
+      "samples": [
+        {
+          "pose": "Sit",
+          "fps": 30,
+          "cpuPercent": 0.4509584131384879,
+          "electronPercent": 0.4509911476807743,
+          "workingMiB": 481.97265625
+        },
+        {
+          "pose": "Sit",
+          "fps": 30,
+          "cpuPercent": 0.6928592369610065,
+          "electronPercent": 0.692995844112013,
+          "workingMiB": 478.99609375
+        },
+        {
+          "pose": "Sit",
+          "fps": 30,
+          "cpuPercent": 1.205539847044583,
+          "electronPercent": 1.2054888712008056,
+          "workingMiB": 407.16015625
+        },
+        {
+          "pose": "Sit",
+          "fps": 30,
+          "cpuPercent": 0.41834956055337896,
+          "electronPercent": 0.4183147541320332,
+          "workingMiB": 407.22265625
+        },
+        {
+          "pose": "Sit",
+          "fps": 30,
+          "cpuPercent": 0.4052425607680288,
+          "electronPercent": 0.4053376199363281,
+          "workingMiB": 407.2265625
+        }
+      ],
+      "privateWorkingMiB": 133.07421875,
+      "gpuEngines": [
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_0_engtype_3D",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_1_engtype_LegacyOverlay",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_2_engtype_VideoDecode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_3_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_4_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_5_engtype_Security",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_6_engtype_VideoEncode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_7_engtype_VideoProcessing",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_8_engtype_VR",
+          "UtilizationPercentage": 0
+        }
+      ]
+    },
+    "eco": {
+      "samples": [
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 0.8430524248144295,
+          "electronPercent": 0.8428832253928609,
+          "workingMiB": 409.359375
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 0.8753474518834634,
+          "electronPercent": 0.8750842799148477,
+          "workingMiB": 409.33984375
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 1.0179394248951228,
+          "electronPercent": 1.0182585415001055,
+          "workingMiB": 409.796875
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 0.93876079764795,
+          "electronPercent": 0.938527934769608,
+          "workingMiB": 410.04296875
+        },
+        {
+          "pose": "Idle",
+          "fps": 15,
+          "cpuPercent": 0.8798414929449663,
+          "electronPercent": 0.8801458972626302,
+          "workingMiB": 410.17578125
+        }
+      ],
+      "privateWorkingMiB": 135.8359375,
+      "gpuEngines": [
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_0_engtype_3D",
+          "UtilizationPercentage": 1
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_1_engtype_LegacyOverlay",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_2_engtype_VideoDecode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_3_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_4_engtype_Copy",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_5_engtype_Security",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_6_engtype_VideoEncode",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_7_engtype_VideoProcessing",
+          "UtilizationPercentage": 0
+        },
+        {
+          "Name": "pid_35436_luid_0x00000000_0x000122E1_phys_0_eng_8_engtype_VR",
+          "UtilizationPercentage": 0
+        }
+      ]
+    }
+  },
+  "startupMillis": 2209
+}

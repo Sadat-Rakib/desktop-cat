@@ -1,0 +1,36 @@
+{
+  "cycles": 42,
+  "actions": 42,
+  "settingsChanges": 96,
+  "memory": [
+    {
+      "cycle": 10,
+      "workingMiB": 582.94921875
+    },
+    {
+      "cycle": 20,
+      "workingMiB": 523.8984375
+    },
+    {
+      "cycle": 30,
+      "workingMiB": 528.4921875
+    },
+    {
+      "cycle": 40,
+      "workingMiB": 527.3515625
+    },
+    {
+      "cycle": 42,
+      "workingMiB": 527.8046875
+    }
+  ],
+  "poses": [
+    "Happy",
+    "Eat",
+    "Drink",
+    "Play",
+    "Wave"
+  ],
+  "errors": [],
+  "elapsedSeconds": 114
+}
