@@ -5,6 +5,8 @@ import { createProps } from '../src/renderer/props'
 const host = document.getElementById('cat')!
 const loading = document.getElementById('loading')!
 const progressLabel = document.getElementById('progress')!
+declare const __APP_VERSION__: string
+for (const el of document.querySelectorAll('[data-version]')) el.textContent = __APP_VERSION__
 const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-act]')]
 
 const loops = new Set(['Idle', 'Walk', 'Sit', 'Sleep'])

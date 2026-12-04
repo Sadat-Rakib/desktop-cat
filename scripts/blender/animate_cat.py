@@ -144,19 +144,19 @@ CROUCH = legs(pose(
 CROUCH = legs(CROUCH, FL=dict(y=.008), FR=dict(y=-.006), HL=dict(y=.018), HR=dict(y=-.016))
 
 SPHINX = legs(pose(
-    root_x=.008, root_z=-.150, root_pitch=.03, pelvis_pitch=.02, spine_pitch=.0, chest_pitch=.03,
+    root_x=.008, root_z=-.138, root_pitch=.03, pelvis_pitch=.02, spine_pitch=.0, chest_pitch=.03,
     neck_pitch=.05, head_nod=.10,
     tail_pitch=-.40, tail_yaw=1.05, tail_bend=-.02, tail_sweep=.34, tail_tip=.12,
-), F=dict(x=.055, z=0, paw=1.00, toe=0, sx=.012, sz=-.036), H=dict(x=.070, z=0, paw=1.08))
+), F=dict(x=.004, z=0, paw=1.12, toe=0), H=dict(x=.070, z=0, paw=1.08))
 SPHINX = legs(SPHINX, FL=dict(y=-.010), FR=dict(y=.008), HL=dict(y=.034), HR=dict(y=-.030))
 
-SLEEP = pose(SPHINX, root_z=-.156, neck_pitch=-.42, head_nod=.55, head_roll=.10, head_yaw=.25,
+SLEEP = pose(SPHINX, root_z=-.144, neck_pitch=-.42, head_nod=.55, head_roll=.10, head_yaw=.25,
              lid_L=1., lid_R=1., ear_back=.12, ear_out=.15, tail_sweep=.40, tail_yaw=1.25)
 
 STRETCH_FRONT = legs(pose(
-    root_x=-.040, root_z=-.040, root_pitch=-.42, pelvis_pitch=.10, spine_pitch=-.12, chest_pitch=-.06,
+    root_x=-.030, root_z=.004, root_pitch=-.40, pelvis_pitch=.12, spine_pitch=-.14, chest_pitch=-.04,
     neck_pitch=.30, head_yaw=.7, head_nod=-.15, tail_pitch=.75, tail_bend=.05, tail_tip=.2,
-), F=dict(x=.120, z=0, paw=.65), H=dict(x=.0, paw=-.05))
+), F=dict(x=.135, z=0, paw=1.15, toe=0), H=dict(x=.008, paw=.05))
 
 STRETCH_BACK = legs(pose(
     root_x=.050, root_z=-.020, root_pitch=.12, pelvis_pitch=-.06, spine_pitch=-.06, chest_pitch=.06,
@@ -335,26 +335,28 @@ def clip_pose(name, t):
     if name == "Yawn":
         # Head lifts, eyes squeeze shut, ears fold back, mouth opens wide with the tongue curled, then a lick of the lips.
         up = pose(STAND, neck_pitch=.22, head_nod=-.48, head_roll=.06, ear_back=.55, ear_out=.25,
-                  lid_L=1., lid_R=1., jaw=.36, tongue_out=.05, tongue_curl=-.35)
-        p = seq(t, [(0, STAND), (.5, pose(up, jaw=.12, lid_L=.5, lid_R=.5)), (1.0, up), (1.6, up),
+                  lid_L=1., lid_R=1., jaw=.62, tongue_out=.10, tongue_curl=-.45)
+        p = seq(t, [(0, STAND), (.5, pose(up, jaw=.20, lid_L=.5, lid_R=.5)), (1.0, up), (1.6, up),
                     (2.0, pose(STAND, head_nod=.08, jaw=.06, tongue_out=.55, tongue_curl=.2)), (2.6, STAND)])
         return add(p, jaw=.03 * sin(TAU * t * 2.2) * window(t, 1.0, 1.1, 1.5, 1.6),
                    head_roll=.05 * window(t, 1.0, 1.2, 1.5, 1.7) * sin(TAU * t * 1.5))
     if name == "Groom":
         # Sit, lift a paw to the mouth and lick it with the tongue, wipe it over the face, lick again, stand.
-        lick = legs(pose(GROOM_SIT, head_yaw=.35, head_nod=1.0, neck_pitch=-.55, head_roll=-.20, jaw=.14,
+        # The licked paw hangs from a raised wrist, flexed so the pads face the mouth.
+        lick = legs(pose(GROOM_SIT, head_yaw=.35, head_nod=1.0, neck_pitch=-.55, head_roll=-.20, jaw=.16,
                          tongue_out=.9, tongue_curl=.25, lid_L=.4, lid_R=.4),
-                    FR=dict(x=.012, z=.165, y=-.040, paw=-.9))
-        wipe = legs(pose(GROOM_SIT, head_nod=.45, head_yaw=.30, head_roll=-.45, neck_pitch=-.30, lid_R=.9, lid_L=.6),
-                    FR=dict(x=.030, z=.205, y=-.060, paw=-1.2))
+                    FR=dict(x=.022, z=.130, y=-.045, paw=-.45, toe=-1.5))
+        wipe = legs(pose(GROOM_SIT, head_nod=.70, head_yaw=.45, head_roll=-.40, neck_pitch=-.40, lid_R=.9, lid_L=.6),
+                    FR=dict(x=.030, z=.150, y=-.055, paw=-.30, toe=-1.6))
         p = seq(t, [(0, STAND), (.5, HALF_SIT), (1.0, SIT), (1.4, lick), (2.8, lick), (3.2, wipe), (3.6, lick),
                     (4.1, SIT), (4.6, HALF_SIT), (5.4, STAND)])
         licking = window(t, 1.4, 1.5, 2.7, 2.8) + window(t, 3.55, 3.65, 3.95, 4.05)
         stroke = sin(TAU * t * 3.0)
         p = add(p, head_nod=.10 * licking * stroke, tongue_out=.25 * licking * stroke,
-                tongue_curl=.20 * licking * stroke, FR_paw=.08 * licking * sin(TAU * t * 3.0 + 1))
+                tongue_curl=.20 * licking * stroke, FR_z=.006 * licking * sin(TAU * t * 3.0 + 1))
         swipe = window(t, 2.9, 3.0, 3.5, 3.6)
-        return add(p, FR_z=.025 * swipe * sin(TAU * (t - 2.9) * 1.6), head_roll=-.10 * swipe * sin(TAU * (t - 2.9) * 1.6))
+        return add(p, FR_z=.020 * swipe * sin(TAU * (t - 2.9) * 1.6), FR_x=.012 * swipe * sin(TAU * (t - 2.9) * 1.6),
+                   head_roll=-.10 * swipe * sin(TAU * (t - 2.9) * 1.6))
     if name == "Tail":
         up = pose(STAND, tail_pitch=1.05, tail_bend=.0, tail_tip=.75, head_yaw=.25)
         p = seq(t, [(0, STAND), (.5, up), (2.5, up), (3.0, STAND)])
@@ -405,7 +407,7 @@ def clip_pose(name, t):
         return add(p, tail_tip=.3 * pulse(t, 2.8, .3), ear_out=.1 * eating)
     if name == "Drink":
         # Lapping: the tongue flicks out, curls its tip under to touch the water and pulls back up, four times a second.
-        sip = pose(CROUCH, neck_pitch=-1.20, head_nod=1.22, root_z=-.11)
+        sip = pose(CROUCH, neck_pitch=-1.02, head_nod=1.18, root_z=-.11)
         p = seq(t, [(0, STAND), (.7, sip), (4.3, sip), (5.0, STAND)])
         lap = window(t, .8, .9, 4.1, 4.3)
         w = TAU * t * 4
@@ -423,7 +425,7 @@ def clip_pose(name, t):
                            tail_pitch=.4, tail_yaw=0), F=dict(x=.075, z=.035, paw=-.4), H=dict(x=.030, z=.010))
         crouch = legs(pose(CROUCH, root_x=.040, root_z=-.080, root_pitch=.10, neck_pitch=-.35, head_nod=.65,
                            head_yaw=FORWARD - .15, tail_pitch=.05, tail_yaw=.3, tail_sweep=.05),
-                      F=dict(x=.070, paw=.40), H=dict(x=.075, paw=1.0))
+                      F=dict(x=.045, paw=.55), H=dict(x=.075, paw=1.0))
         p = seq(t, [(0, STAND), (.6, stalk), (1.5, stalk), (1.75, pounce), (2.0, crouch), (4.6, crouch),
                     (5.3, HALF_SIT), (6.0, STAND)])
         wig = window(t, .9, 1.0, 1.45, 1.55)
@@ -503,6 +505,9 @@ class Rig:
                     side = 1 if name == "Ear.L" else -1
                     local = R("X", -(p["ear_back"] + p["ear_" + name[-1]])) @ R("Y", side * p["ear_out"])
                 M[name] = about(base.translation, D @ local @ D.inverted(), base)
+            elif name.startswith("Fang."):
+                show = .12 + .88 * clamp((p["jaw"] - .04) / .16)
+                M[name] = base @ Matrix.Diagonal((1, show, 1, 1))
             elif name.startswith("Lid."):
                 close = .92 * clamp(p["lid_" + name[-1]])
                 M[name] = base @ Matrix.Diagonal((1, 1 - close, 1, 1))

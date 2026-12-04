@@ -91,6 +91,9 @@ bone("Neck", (.103,.007,.268), (.174,-.072,.338), "Chest")
 bone("Head", (.174,-.072,.338), (.193,-.145,.343), "Neck")
 bone("Jaw", (.188,-.092,.313), (.188,-.150,.302), "Head")
 bone("Tongue", (.188,-.113,.3115), (.188,-.141,.3105), "Jaw")
+# Canines retract into the gums while the mouth is shut (scaled along these bones by the animation).
+bone("Fang.U", (.188,-.1502,.3130), (.188,-.1502,.3090), "Head")
+bone("Fang.L", (.188,-.1487,.3112), (.188,-.1487,.3146), "Jaw")
 bone("Ear.R", (.142,-.090,.375), (.130,-.090,.420), "Head")
 bone("Ear.L", (.226,-.080,.375), (.240,-.095,.417), "Head")
 eye_names = {"G-rightEye002": "Lid.R", "G-leftEye003": "Lid.L"}
@@ -205,17 +208,19 @@ def weights_for(p, mesh_name):
             influence *= 1-smooth(-.110,-.046,x)
         if z > .139:
             influence *= smooth(.006,.045,abs(y-.011))
-        mix(weights, influence, chain(p, [key+"Upper",key+"Lower",key+"Paw",key+"Toe"]))
+        mix(weights, influence, chain(p, [key+"Upper",key+"Lower",key+"Paw",key+"Toe"], spread=.26))
     return weights
 
-def smooth_skin(obj, weights):
+def smooth_skin(obj, weights, apart=()):
     # Diffuse the regional weights over real mesh edges at shared joints and UV seams.
     pairs = np.array([edge.vertices[:] for edge in obj.data.edges], dtype=np.int32)
     src, dst = pairs.T
     counts = np.maximum(1, np.bincount(np.r_[src, dst], minlength=len(weights)))
     split = np.array([tuple(round(x, 5) for x in v.co) for v in obj.data.vertices])
+    for index in apart:
+        split[index, 0] += 10                      # lower-lip copies of the cut stay apart from the upper lip
     _, inverse, weld_counts = np.unique(split, axis=0, return_inverse=True, return_counts=True)
-    for _ in range(10):
+    for _ in range(6):
         sums = np.zeros_like(weights)
         np.add.at(sums, src, weights[dst])
         np.add.at(sums, dst, weights[src])
@@ -224,6 +229,48 @@ def smooth_skin(obj, weights):
         np.add.at(weld, inverse, weights)
         weights = weld[inverse] / weld_counts[inverse, None]
     return weights
+
+# The source mesh is closed over the mouth, so opening the jaw could only stretch skin. Cut the lip slit
+# along the boundary between jaw and head faces so the mouth really opens.
+import bmesh
+lip_jaw, lip_head = set(), set()
+body = next(o for o in meshes if o.name == "G-chest001")
+bm = bmesh.new()
+bm.from_mesh(body.data)
+def in_mouth(co):
+    depth = max(0., co.y + .150)
+    return co.y < -.122 and .298 < co.z < .324 and abs(co.x - .188) < .015 + .38 * depth
+def lip_side(co):                                   # signed distance from the gape plane used by jaw_weight
+    return co.z - (.3122 - .05 * max(0., co.y + .150))
+# Slice the muzzle cleanly along the gape plane, then open the slice.
+region = [f for f in bm.faces if all(in_mouth(v.co) for v in f.verts)]
+bmesh.ops.bisect_plane(bm, geom=list({*region, *(e for f in region for e in f.edges), *(v for f in region for v in f.verts)}),
+                       plane_co=Vector((.188, -.150, .3122)), plane_no=Vector((0, .05, 1)).normalized(), dist=1e-6)
+bm.faces.ensure_lookup_table()
+on_plane = lambda v: abs(lip_side(v.co)) < 2e-5 and in_mouth(v.co)
+def face_is_jaw(f):
+    sides = [lip_side(v.co) for v in f.verts]
+    if in_mouth(f.calc_center_median()) and max(abs(d) for d in sides) < .0012 and abs(f.normal.z) > .3:
+        # Inside the closed lip slit the upper lip's underside faces down and the lower lip's top faces up.
+        return f.normal.z > 0
+    return sum(sides) / len(sides) < 0
+bm.normal_update()
+is_jaw = {f.index: face_is_jaw(f) for f in bm.faces}
+cut = [e for e in bm.edges if len(e.link_faces) == 2 and is_jaw[e.link_faces[0].index] != is_jaw[e.link_faces[1].index]
+       and all(in_mouth(v.co) for v in e.verts)]
+jaw_faces = {f for f in bm.faces if is_jaw[f.index]}
+bmesh.ops.split_edges(bm, edges=cut)
+bm.verts.index_update()
+for v in bm.verts:
+    # Everything in the mouth area belongs wholly to the head or wholly to the jaw, by its faces.
+    if in_mouth(v.co) and v.link_faces:
+        on_jaw = sum(f in jaw_faces for f in v.link_faces) * 2 >= len(v.link_faces)
+        (lip_jaw if on_jaw else lip_head).add(v.index)
+bm.to_mesh(body.data)
+bm.free()
+body.data.update()
+lip_front = min(v.co.y for v in body.data.vertices if abs(v.co.x - .188) < .003 and abs(v.co.z - .312) < .003)
+print("LIP CUT", len(cut), "edges", len(lip_jaw), "jaw-side", len(lip_head), "head-side; lip front y", round(lip_front, 4), flush=True)
 
 for obj in meshes:
     names = [name for name in rest if name != "Root"]
@@ -242,7 +289,11 @@ for obj in meshes:
         for w, index in weights:
             data[vertex.index, index] = w
     if obj.name == "G-chest001":
-        data = smooth_skin(obj, data)
+        data = smooth_skin(obj, data, sorted(lip_jaw))
+        jaw_col, head_col = columns["Jaw"], columns["Head"]
+        for index in lip_jaw | lip_head:
+            data[index] = 0
+            data[index, jaw_col if index in lip_jaw else head_col] = 1
     for vertex in obj.data.vertices:
         weights = data[vertex.index]
         strongest = np.argsort(weights)[-4:]
@@ -283,6 +334,60 @@ group = tongue.vertex_groups.new(name="Tongue")
 group.add(list(range(len(tongue_mesh.vertices))), 1.0, "REPLACE")
 tongue.parent = rig
 tongue.modifiers.new("Tabby skin", "ARMATURE").object = rig
+
+# Mouth interior: a dark pink cavity whose roof follows the head and floor follows the jaw, plus four canines.
+def skinned_part(name, build, material, groups_of):
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    bm = bmesh.new()
+    build(bm)
+    bm.to_mesh(mesh)
+    bm.free()
+    for face in mesh.polygons:
+        face.use_smooth = True
+    mesh.materials.append(material)
+    vg = {n: obj.vertex_groups.new(name=n) for n in ("Head", "Jaw", "Fang.U", "Fang.L")}
+    for v in mesh.vertices:
+        for n, w in groups_of(v.co).items():
+            if w > 0:
+                vg[n].add([v.index], w, "REPLACE")
+    obj.parent = rig
+    obj.modifiers.new("Tabby skin", "ARMATURE").object = rig
+    return obj
+
+def flat_material(name, colour, rough):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*colour, 1)
+    bsdf.inputs["Roughness"].default_value = rough
+    return m
+
+MOUTH_C = Vector((.188, lip_front + .022, .3110))
+def cavity(bm):
+    bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=1)
+    for v in bm.verts:
+        x, y, z = v.co
+        v.co = MOUTH_C + Vector((x * (.0135 + .0030 * max(0., y)), y * .0180, z * .0040))
+def cavity_groups(co):
+    t = min(1, max(0, (co.z - MOUTH_C.z) / .002 + .5))
+    return {"Head": t, "Jaw": 1 - t}
+skinned_part("Mouth", cavity, flat_material("Mouth2", (.36, .10, .12), .6), cavity_groups)
+
+def teeth(upper):
+    def build(bm):
+        tip_dir = -1 if upper else 1
+        depth = .0036 if upper else .0030
+        for side in (-1, 1):
+            base = Vector((.188 + side * (.0060 if upper else .0050), -.1502 if upper else -.1487, .3130 if upper else .3112))
+            cone = bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=.0011, radius2=.0001, depth=depth)
+            for v in cone["verts"]:
+                v.co = Vector((v.co.x, v.co.y, v.co.z * tip_dir)) + base + Vector((0, 0, tip_dir * depth / 2))
+    return build
+enamel = flat_material("Teeth2", (.93, .90, .82), .35)
+skinned_part("TeethUpper", teeth(True), enamel, lambda co: {"Fang.U": 1.0})
+skinned_part("TeethLower", teeth(False), enamel, lambda co: {"Fang.L": 1.0})
 
 bpy.ops.object.select_all(action="DESELECT")
 rig.select_set(True)
