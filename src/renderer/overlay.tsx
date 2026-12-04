@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { defaults, type Pose, type View } from '../shared/model'
 import { createProps } from './props'
-import { shadeMouthInterior } from './mouth'
+import { shadeMouth } from './mouth'
 
 const loops = new Set<Pose>(['Idle', 'Walk', 'Run', 'Sit', 'Sleep'])
 const initial: View = { pose: 'Idle', facing: 1, cursor: { x: -1, y: -1 }, settings: defaults, visible: false, battery: false, reacting: false }
@@ -88,6 +88,7 @@ export function Overlay() {
     const props = createProps()
     let model: THREE.Group | undefined
     let mixer: THREE.AnimationMixer | undefined
+    let mouth: ReturnType<typeof shadeMouth> | undefined
     let head: THREE.Object3D | undefined
     let nextFrame = 0
     let lastRender = 0
@@ -188,6 +189,7 @@ export function Overlay() {
       }
       if (active && (state.pose === 'Walk' || state.pose === 'Run')) active.timeScale = state.settings.speed
       mixer?.update(elapsed)
+      mouth?.update()
       softShadow.material.uniforms.strength.value = state.pose === 'Jump' ? .12 : .24
       props.update(state.pose, active ? active.time / active.getClip().duration : 0, now / 1000)
       if (head && state.settings.tracking && ['Idle','Sit'].includes(state.pose)) {
@@ -248,7 +250,7 @@ export function Overlay() {
       model.position.x = .057
       pivot.add(model)
       props.attach(model)
-      shadeMouthInterior(model)
+      mouth = shadeMouth(model)
       mixer = new THREE.AnimationMixer(model)
       head = model.getObjectByName('Head')
       for (const clip of loaded.animations) clips.set(clip.name, clip)

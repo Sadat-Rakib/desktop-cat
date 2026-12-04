@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createProps } from '../src/renderer/props'
-import { shadeMouthInterior } from '../src/renderer/mouth'
+import { shadeMouth } from '../src/renderer/mouth'
 
 const host = document.getElementById('cat')!
 const loading = document.getElementById('loading')!
@@ -50,6 +50,7 @@ const pivot = new THREE.Group()
 scene.add(pivot)
 const props = createProps()
 let mixer: THREE.AnimationMixer | undefined
+let mouth: ReturnType<typeof shadeMouth> | undefined
 let active: THREE.AnimationAction | undefined
 let pose = 'Idle'
 let poseTime = 0
@@ -129,6 +130,7 @@ function frame() {
   pivot.rotation.y += Math.atan2(Math.sin(target - pivot.rotation.y), Math.cos(target - pivot.rotation.y)) * Math.min(1, dt * 5)
   advance(dt)
   mixer?.update(dt)
+  mouth?.update()
   if (active) props.update(pose, active.time / active.getClip().duration, performance.now() / 1000)
   renderer.render(scene, camera)
 }
@@ -155,7 +157,7 @@ new GLTFLoader().load('./cat.glb', gltf => {
   model.position.x = -.05
   pivot.add(model)
   props.attach(model)
-  shadeMouthInterior(model)
+  mouth = shadeMouth(model)
   mixer = new THREE.AnimationMixer(model)
   for (const clip of gltf.animations) clips.set(clip.name, clip)
   loading.remove()
@@ -189,6 +191,7 @@ if (new URLSearchParams(location.search).has('debug')) {
       active = action
       pose = name
       mixer.update(0)
+      mouth?.update()
       props.update(name, t / action.getClip().duration, t)
       renderer.render(scene, camera)
       return 'ok'

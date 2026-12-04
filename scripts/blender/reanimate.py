@@ -50,6 +50,6 @@ if "--no-export" not in args:
         filepath=str(ROOT / "assets/processed/cat.glb"), export_format="GLB",
         export_yup=True, export_skins=True, export_animations=True, export_animation_mode="ACTIONS",
         export_force_sampling=True, export_frame_range=False, export_image_format="AUTO",
-        export_materials="EXPORT", export_cameras=False, export_lights=False,
+        export_materials="EXPORT", export_cameras=False, export_lights=False, export_attributes=True,
     )
 print("REANIMATE DONE", json.dumps(info), flush=True)

@@ -374,9 +374,10 @@ def clip_pose(name, t):
         # Stroked while sitting or lying: the cat stays put, lifts its head into the hand, rubs its cheek
         # side to side with half-closed eyes and slow-blinks. Ends exactly where it started.
         base = SIT if name == "PetSit" else SPHINX
+        rest_pose = SIT if name == "PetSit" else SLEEP        # a sleeping cat lifts its head from where it lay
         lean = pose(base, neck_pitch=base["neck_pitch"] + .18, head_nod=base["head_nod"] - .28,
                     head_roll=base["head_roll"] + .10, lid_L=.55, lid_R=.55, ear_out=.22, ear_back=.08)
-        p = seq(t, [(0, base), (.6, lean), (2.4, lean), (3.0, base)])
+        p = seq(t, [(0, rest_pose), (.8, lean), (2.3, lean), (3.0, rest_pose)])
         rub = window(t, .6, .9, 2.1, 2.4)
         r = sin(TAU * (t - .6) * .55)
         p = add(p, head_yaw=.22 * rub * r, head_roll=.20 * rub * r, neck_yaw=.10 * rub * r)
@@ -528,8 +529,8 @@ class Rig:
                     local = R("X", -(p["ear_back"] + p["ear_" + name[-1]])) @ R("Y", side * p["ear_out"])
                 M[name] = about(base.translation, D @ local @ D.inverted(), base)
             elif name.startswith("Fang."):
-                show = .12 + .88 * clamp((p["jaw"] - .04) / .16)
-                M[name] = base @ Matrix.Diagonal((1, show, 1, 1))
+                show = .02 + .98 * clamp((p["jaw"] - .06) / .16)
+                M[name] = base @ Matrix.Diagonal((sqrt(show), show, sqrt(show), 1))
             elif name.startswith("Lid."):
                 close = .92 * clamp(p["lid_" + name[-1]])
                 M[name] = base @ Matrix.Diagonal((1, 1 - close, 1, 1))

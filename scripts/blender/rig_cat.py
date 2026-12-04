@@ -413,22 +413,25 @@ sys.path.insert(0, str(Path(__file__).parent))
 from animate_cat import animate
 animate(rig, rest, parents, legs, scene)
 # Skin at the mouth corners stretches hugely when the jaw opens wide and would show as pale streaks.
-# Give the faces that stretch most during the yawn the dark lip-edge colour instead of fur.
-lining = flat_material("Lip2", (.045, .030, .030), .55)     # cats' lip edges are near black
-body.data.materials.append(lining)
-lining_index = len(body.data.materials) - 1
-rest_area = [f.area for f in body.data.polygons]
+# Tag how much each vertex stretches in the yawn (a custom glTF attribute); the app darkens tagged skin
+# to a cat's near-black lip colour only while the jaw is open, so a closed mouth shows plain fur.
 rig.animation_data.action = bpy.data.actions["Yawn"]
 scene.frame_set(36)
-evaluated = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+depsgraph = bpy.context.evaluated_depsgraph_get()
+evaluated = body.evaluated_get(depsgraph).to_mesh()
+corner = np.zeros(len(body.data.vertices), dtype=np.float32)
 stretched = 0
 for face, open_face in zip(body.data.polygons, evaluated.polygons):
     co = face.center
-    if co.y < -.10 and .29 < co.z < .33 and abs(co.x - .188) < .04 and open_face.area > 4 * face.area + 1e-8 and (
-            abs(face.normal.z) > .5 or face.normal.x * (co.x - .188) < 0):     # hidden in the lip crease at rest
-        face.material_index = lining_index
-        stretched += 1
-body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
+    if co.y < -.10 and .29 < co.z < .33 and abs(co.x - .188) < .04 and face.area > 0:
+        amount = min(1., max(0., (open_face.area / face.area - 2.5) / 4))
+        if amount > 0:
+            stretched += 1
+            for i in face.vertices:
+                corner[i] = max(corner[i], amount)
+body.evaluated_get(depsgraph).to_mesh_clear()
+attribute = body.data.attributes.new("_LIPCORNER", "FLOAT", "POINT")
+attribute.data.foreach_set("value", corner)
 rig.animation_data.action = None
 scene.frame_set(0)
 print("MOUTH LINING faces", stretched, flush=True)
@@ -437,5 +440,5 @@ bpy.ops.export_scene.gltf(
     filepath=str(ROOT / "assets/processed/cat.glb"), export_format="GLB",
     export_yup=True, export_skins=True, export_animations=True, export_animation_mode="ACTIONS",
     export_force_sampling=True, export_frame_range=False, export_image_format="AUTO",
-    export_materials="EXPORT", export_cameras=False, export_lights=False,
+    export_materials="EXPORT", export_cameras=False, export_lights=False, export_attributes=True,
 )
