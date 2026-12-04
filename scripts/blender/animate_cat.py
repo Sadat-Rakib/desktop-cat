@@ -343,15 +343,16 @@ def clip_pose(name, t):
     if name == "Groom":
         # Sit, lift a paw to the mouth and lick it with the tongue, wipe it over the face, lick again, stand.
         # The licked paw hangs from a raised wrist, flexed so the pads face the mouth.
-        lick = legs(pose(GROOM_SIT, head_yaw=.35, head_nod=1.0, neck_pitch=-.55, head_roll=-.20, jaw=.16,
-                         tongue_out=.9, tongue_curl=.25, lid_L=.4, lid_R=.4),
-                    FR=dict(x=.022, z=.130, y=-.045, paw=-.45, toe=-1.5))
-        wipe = legs(pose(GROOM_SIT, head_nod=.70, head_yaw=.45, head_roll=-.40, neck_pitch=-.40, lid_R=.9, lid_L=.6),
-                    FR=dict(x=.030, z=.150, y=-.055, paw=-.30, toe=-1.6))
+        lick = legs(pose(GROOM_SIT, head_yaw=.35, head_nod=.70, neck_pitch=-.95, head_roll=-.20, lid_L=.4, lid_R=.4),
+                    FR=dict(x=.025, z=.173, y=-.064, paw=-.56, toe=-1.17))
+        wipe = legs(pose(GROOM_SIT, head_nod=.55, head_yaw=.45, head_roll=-.45, neck_pitch=-.80, lid_R=.9, lid_L=.6),
+                    FR=dict(x=.020, z=.200, y=-.072, paw=-.56, toe=-1.17))
         p = seq(t, [(0, STAND), (.5, HALF_SIT), (1.0, SIT), (1.4, lick), (2.8, lick), (3.2, wipe), (3.6, lick),
                     (4.1, SIT), (4.6, HALF_SIT), (5.4, STAND)])
-        licking = window(t, 1.4, 1.5, 2.7, 2.8) + window(t, 3.55, 3.65, 3.95, 4.05)
+        # The mouth opens and the tongue comes out only while the paw is at the mouth.
+        licking = window(t, 1.35, 1.5, 2.7, 2.85) + window(t, 3.55, 3.7, 3.85, 4.0)
         stroke = sin(TAU * t * 3.0)
+        p = add(p, jaw=.16 * licking, tongue_out=.9 * licking, tongue_curl=.25 * licking)
         p = add(p, head_nod=.10 * licking * stroke, tongue_out=.25 * licking * stroke,
                 tongue_curl=.20 * licking * stroke, FR_z=.006 * licking * sin(TAU * t * 3.0 + 1))
         swipe = window(t, 2.9, 3.0, 3.5, 3.6)
@@ -586,6 +587,12 @@ class Rig:
         line = ankle - hip
         bend = knee - hip - line * (knee - hip).dot(line) / line.length_squared
         bend = self.delta(M, parent) @ bend
+        raised = clamp((p[key + "_z"] - .04) / .06) if key[0] == "F" else 0
+        if raised > 0:
+            # A paw raised high (to the mouth, or waving) keeps its elbow down by the chest, a little out from
+            # the body, as a cat's does: the rest bend plane would swing the elbow out sideways.
+            outward = 1 if label.endswith(".L") else -1
+            bend = bend.normalized().lerp(Vector((0, .35 * outward, -1)).normalized(), raised)
         to = target - start
         direction = to.normalized()
         reach = clamp(to.length, abs(a - b) + .0005, a + b - .0005)

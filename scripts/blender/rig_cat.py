@@ -314,6 +314,14 @@ inner_verts = {v.index for v in bm.verts if v.link_faces and all(f in hidden for
 print("INNER mouth faces tagged", len(hidden), flush=True)
 print("SLIT removed", len(slit), "faces", flush=True)
 bm.verts.index_update()
+# Specks of faces left on the lip plane by the snapping, with corners on both lips: open, each would stretch
+# into a thin dark thread from lip to lip. They have no area closed, so they go (their vertices stay, to keep
+# the indices above).
+jaw_side = lambda v: sum(f in jaw_faces for f in v.link_faces) * 2 >= len(v.link_faces)
+specks = [f for f in bm.faces if in_mouth(f.calc_center_median()) and f.calc_area() < 1e-7
+          and len({jaw_side(v) for v in f.verts}) == 2]
+bmesh.ops.delete(bm, geom=specks, context="FACES_ONLY")
+print("LIP SPECKS removed", len(specks), flush=True)
 for v in bm.verts:
     # Everything in the mouth area belongs wholly to the head or wholly to the jaw, by its faces.
     if in_mouth(v.co) and v.link_faces:
@@ -557,8 +565,24 @@ for v in body.data.vertices:
             and v.co.y > lip_front + .0012 and (1 if side >= 0 else -1) * v.normal.z < .25):
         if inner_tag[v.index] == 0:
             walls += 1
-        inner_tag[v.index] = 1.
+            inner_tag[v.index] = .6       # lip walls stay, dark, as the inner rim of an open lip (the app hides 1s)
 print("LIP WALLS tagged", walls, flush=True)
+# And whatever of the original sealed mouth lies deeper still: anything between the lip edges, more than a
+# centimetre behind the front of the lips and near the lip plane, is inside the head (the outer muzzle, chin
+# and cheeks are all in front of it or outside the lip edges). Behind the mouth corners it keeps the width
+# of the deepest lip edges, back to the throat. Left in, these pieces hang in an open mouth as pink slivers.
+deepest = max(b for b, xs in span.items() if max(xs) - min(xs) > .02)     # the last depth with both corners
+deep = 0
+for v in body.data.vertices:
+    co = v.co
+    if not (lip_front + .010 < co.y < -.100 and .304 < co.z < .330):
+        continue
+    b = round(co.y / .001)
+    xs_here, margin = (span.get(b), .002) if b <= deepest else (span[deepest], .004)
+    if xs_here and max(xs_here) - min(xs_here) > .02 and min(xs_here) + margin < co.x < max(xs_here) - margin             and inner_tag[v.index] == 0:
+        inner_tag[v.index] = 1.
+        deep += 1
+print("DEEP MOUTH tagged", deep, flush=True)
 body.data.attributes.new("_INNER", "FLOAT", "POINT").data.foreach_set("value", inner_tag)
 attribute = body.data.attributes.new("_LIPCORNER", "FLOAT", "POINT")
 attribute.data.foreach_set("value", corner)

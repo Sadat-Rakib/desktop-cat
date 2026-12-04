@@ -11,6 +11,15 @@ import * as THREE from 'three'
 const MOUTH_MIN = 'vec3(0.155, 0.3005, 0.095)' // floor at the lower lip: chin folds below it are not mouth
 const MOUTH_MAX = 'vec3(0.222, 0.338, 0.168)'
 
+// The inside of an open mouth (lining, tongue, teeth) is drawn as if 3 mm nearer the camera: slid along the
+// view ray, so it stays exactly where it is on screen but wins the depth test against the scraps of the
+// original model's skin folded just behind the lips and at the mouth corners. Scaled by how open the jaw is,
+// so a closed mouth never shows through its lips.
+const PULL = `#include <project_vertex>
+float pullScale = length(modelViewMatrix[0].xyz);
+mvPosition.xyz *= 1.0 - min(0.5, 0.003 * jawOpen * pullScale / max(length(mvPosition.xyz), 1e-4));
+gl_Position = projectionMatrix * mvPosition;`
+
 export function shadeMouth(root: THREE.Object3D) {
   const jawOpen = { value: 0 }
   let jaw: THREE.Bone | undefined
@@ -38,8 +47,34 @@ export function shadeMouth(root: THREE.Object3D) {
           .replace('#include <map_fragment>', `#include <map_fragment>
 // The original model's inner mouth surfaces and the lips' inner walls (_INNER) belong to closed lips; open, the
 // mouth lining replaces them.
-if (vInner > 0.5 && jawOpen > 0.02) discard;
-float mouthDark = clamp(max(max(vLipCorner * jawOpen, vLipLine), vInner), 0.0, 1.0);   // inner lip skin is dark too
+// Below the lip plane they stay, dark: hidden there they leave holes in the lower lip with chin fur behind.
+// The lips' own walls go too where they run deep, back at the mouth corners (more than 1.3 cm behind the
+// front of the lips): open, they would cut dark slashes across the lining.
+if (jawOpen > 0.02 && vInner > 0.8 && vBindPosition.y > 0.3085) discard;
+// Inner lip skin is dark too. Open, the lower lip shows as one even dark rim from its edge down to the chin
+// (a cat's lower lip is black skin), in place of the patchwork of the original model's tagged faces there.
+float below = 1.0 - step(0.3100, vBindPosition.y);
+vec3 q = vBindPosition;
+float lowerRim = jawOpen * below * smoothstep(0.3018, 0.3042, q.y)
+  * (1.0 - smoothstep(0.019, 0.024, abs(q.x - 0.188))) * step(0.118, q.z) * step(q.z, 0.162);
+// The lips themselves: both lip edges lie on the lip plane in the bind pose, so a band measured from that plane
+// traces them smoothly, whatever the triangles there are like. The upper lip shows as a fine dark line, the
+// lower lip as a slightly wider one, fading out at the mouth corners and not reaching back along the cheeks.
+float fromPlane = q.y - 0.3122;
+float lipBand = fromPlane >= 0.0 ? 1.0 - smoothstep(0.0005, 0.0013, fromPlane) : 1.0 - smoothstep(0.0010, 0.0022, -fromPlane);
+lipBand *= (1.0 - smoothstep(0.021, 0.026, abs(q.x - 0.188))) * smoothstep(0.120, 0.126, q.z) * step(q.z, 0.165);
+// Tagged inner skin below the lips is not darkened: closed, the lips hide the real inside anyway, and the tags
+// there also catch outer fur (the groove between lower lip and chin, the sides of the chin), which drew ragged
+// black blots under a closed mouth.
+float innerDark = vInner * 1.7 * (1.0 - below);
+// The source texture paints the lower lip pink; a cat's lower lip is dark skin.
+float pinkLip = below * smoothstep(0.04, 0.12, diffuseColor.r - diffuseColor.g) * (1.0 - smoothstep(0.019, 0.024, abs(q.x - 0.188)))
+  * smoothstep(0.2990, 0.3020, q.y) * step(0.118, q.z) * step(q.z, 0.165);
+// Open, the skin that stretches at the mouth corners is one even dark lip colour (a cat's gape is rimmed in
+// dark skin right back to the corner), rather than stretched fur in a sawtooth of light and dark triangles.
+float cornerSkin = 0.8 * jawOpen * smoothstep(0.010, 0.016, abs(q.x - 0.188)) * (1.0 - smoothstep(0.004, 0.007, abs(fromPlane)))
+  * (1.0 - smoothstep(0.024, 0.029, abs(q.x - 0.188))) * step(0.116, q.z) * step(q.z, 0.150);
+float mouthDark = clamp(max(max(max(vLipCorner * jawOpen, cornerSkin), lipBand), max(max(innerDark, lowerRim), pinkLip)), 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.03, 0.03), mouthDark);
 if (!gl_FrontFacing && all(greaterThan(vBindPosition, ${MOUTH_MIN})) && all(lessThan(vBindPosition, ${MOUTH_MAX}))) {
   // The skin's inner side: dark in the hairline of closed lips; once open, the mouth lining shows instead.
@@ -68,19 +103,37 @@ if (!gl_FrontFacing && all(greaterThan(vBindPosition, ${MOUTH_MIN})) && all(less
     material.onBeforeCompile = shader => {
       shader.uniforms.jawOpen = jawOpen
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float mDepth;\nattribute float mRoof;\nvarying float vMDepth;\nvarying float vMRoof;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMDepth = mDepth;\nvMRoof = mRoof;')
+        .replace('#include <common>', '#include <common>\nuniform float jawOpen;\nattribute float mDepth;\nattribute float mRoof;\nvarying float vMDepth;\nvarying float vMRoof;\nvarying float vMSide;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMDepth = mDepth;\nvMRoof = mRoof;\nvMSide = abs(position.x - 0.188);')
+        .replace('#include <project_vertex>', PULL)
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float jawOpen;\nvarying float vMDepth;\nvarying float vMRoof;')
+        .replace('#include <common>', '#include <common>\nuniform float jawOpen;\nvarying float vMDepth;\nvarying float vMRoof;\nvarying float vMSide;')
         .replace('#include <map_fragment>', `#include <map_fragment>
 vec3 lining = mix(vec3(0.46, 0.14, 0.16), vec3(0.60, 0.27, 0.29), vMRoof);
 lining *= mix(1.0, 0.86 + 0.14 * sin(vMDepth * 60.0), vMRoof * (1.0 - smoothstep(0.45, 0.7, vMDepth)));
 lining = mix(lining, vec3(0.03, 0.006, 0.01), smoothstep(0.25, 0.85, vMDepth));
+lining = mix(lining, vec3(0.045, 0.03, 0.03), smoothstep(0.017, 0.022, vMSide));   // dark lip skin at the corners
 diffuseColor.rgb = lining * mix(0.1, 1.0, jawOpen);`)
         .replace('#include <opaque_fragment>', 'outgoingLight *= mix(0.12, 1.0, jawOpen);\n#include <opaque_fragment>')
     }
     material.customProgramCacheKey = () => 'cat-mouth-cavity'
     material.needsUpdate = true
+  })
+  // The tongue and teeth get the same pull, so they keep their place against the lining.
+  root.traverse(part => {
+    if (!(part instanceof THREE.Mesh) || !/^(Tongue|Teeth)/.test(part.name)) return
+    for (const material of (Array.isArray(part.material) ? part.material : [part.material]) as THREE.Material[]) {
+      if (done.has(material)) continue
+      done.add(material)
+      material.onBeforeCompile = shader => {
+        shader.uniforms.jawOpen = jawOpen
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float jawOpen;')
+          .replace('#include <project_vertex>', PULL)
+      }
+      material.customProgramCacheKey = () => 'cat-mouth-inside'
+      material.needsUpdate = true
+    }
   })
   return {
     /** Call after the animation mixer updates, before rendering. */

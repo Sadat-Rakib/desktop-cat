@@ -228,7 +228,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     },
     names: () => { const n: string[] = []; pivot.traverse(o => { if (o instanceof THREE.Mesh) n.push(`${o.name}|${o.parent?.name}`) }); return n },
     /** Render a labelled grid: specs are [clip, t, azimuth, elevation, zoom, x, y, z]. */
-    sheet(specs: [string, number, number?, number?, number?, number?, number?, number?][], cols = 4, cw = 300, ch = 230) {
+    sheet(specs: [string, number, number?, number?, number?, number?, number?, number?, string?][], cols = 4, cw = 300, ch = 230) {
       const rows = Math.ceil(specs.length / cols)
       const canvas = document.createElement('canvas')
       canvas.width = cols * cw; canvas.height = rows * ch
@@ -238,9 +238,18 @@ if (new URLSearchParams(location.search).has('debug')) {
       renderer.setPixelRatio(1)
       renderer.setSize(cw, ch, false)
       const aspect = cw / ch
-      specs.forEach(([clip, t, az = 0, el = 12, zoom = 1, x = 0, y = .2, z = 0], i) => {
+      specs.forEach(([clip, t, az = 0, el = 12, zoom = 1, x = 0, y = .2, z = 0, focus], i) => {
         camera.left = -.36 * aspect; camera.right = .36 * aspect; camera.top = .36; camera.bottom = -.36
         ;(w.cat as { pose(n: string, t: number): void; view(...a: number[]): void }).pose(clip, t)
+        if (focus) {
+          // x, y, z are then offsets from that bone's posed position (e.g. 'Tongue' keeps the mouth centred).
+          const bone = pivot.getObjectByName(focus)
+          if (bone) {
+            pivot.updateMatrixWorld(true)
+            const at = bone.getWorldPosition(new THREE.Vector3())
+            x += at.x; y += at.y; z += at.z
+          }
+        }
         ;(w.cat as { view(...a: number[]): void }).view(az, el, zoom, y, x, z)
         renderer.render(scene, camera)
         g.drawImage(renderer.domElement, (i % cols) * cw, Math.floor(i / cols) * ch)
