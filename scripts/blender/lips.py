@@ -23,21 +23,39 @@ def tag_lip_line(body):
     for a, b in edge_faces:
         neighbours[a].add(b)
         neighbours[b].add(a)
-    for (a, b), count in edge_faces.items():          # the cut lip edges
-        if count == 1 and in_mouth(verts[a].co) and in_mouth(verts[b].co):
-            line[a] = line[b] = 1.
+    open_edges = [(a, b) for (a, b), count in edge_faces.items()
+                  if count == 1 and in_mouth(verts[a].co) and in_mouth(verts[b].co)]
+    # Only the lip opening itself (the open edges connected through the front of the lips), not the small
+    # holes near the corners, which would show as black spikes.
+    links = defaultdict(set)
+    for a, b in open_edges:
+        links[a].add(b)
+        links[b].add(a)
+    if links:
+        front = min(links, key=lambda i: (verts[i].co.x - .188) ** 2 + (verts[i].co.y + .16) ** 2 + (lip_side(verts[i].co) * 4) ** 2)
+        loop, todo = {front}, [front]
+        while todo:
+            for n in links[todo.pop()]:
+                if n not in loop:
+                    loop.add(n)
+                    todo.append(n)
+        for i in loop:                                # the cut lip edges
+            line[i] = 1.
     for i, v in enumerate(verts):
         if not in_mouth(v.co):
             continue
         side = lip_side(v.co)
         if abs(side) < .0012:                         # what is left of the slit's inner walls
             line[i] = 1.
-    for falloff in (.7, .35):
+    for step, falloff in enumerate((.85, .7, .4)):
         ring = line.copy()
         for i in np.nonzero(line)[0]:
             for j in neighbours[i]:
-                if in_mouth(verts[j].co):
-                    ring[j] = max(ring[j], line[i] * falloff)
+                # The lower lip is dark all the way down to the chin fur (its texture is pink there), while the
+                # upper lip's dark rim stays fine, so the mouth never reads as a grimace.
+                lower = lip_side(verts[j].co) < 0
+                if in_mouth(verts[j].co) and (lower or step == 0):
+                    ring[j] = max(ring[j], line[i] * (falloff if lower else .45))
         line = ring
     attribute = body.data.attributes.get("_LIPLINE") or body.data.attributes.new("_LIPLINE", "FLOAT", "POINT")
     attribute.data.foreach_set("value", line)

@@ -213,11 +213,11 @@ if (new URLSearchParams(location.search).has('debug')) {
       ray.setFromCamera(new THREE.Vector2(x, y), camera)
       return ray.intersectObjects(pivot.children, true).slice(0, 4).map(hit => {
         const geometry = (hit.object as THREE.Mesh).geometry
-        const position = geometry.getAttribute('position'), line = geometry.getAttribute('lipLine')
+        const position = geometry.getAttribute('position'), line = geometry.getAttribute('lipLine'), inner = geometry.getAttribute('innerMouth')
         const corners = hit.face ? [hit.face.a, hit.face.b, hit.face.c] : []
         return {
           part: hit.object.name, distance: +hit.distance.toFixed(4), front: hit.face ? hit.face.normal.z : null,
-          corners: corners.map(i => [i, +position.getX(i).toFixed(4), +position.getY(i).toFixed(4), +position.getZ(i).toFixed(4), line ? +line.getX(i).toFixed(2) : null]),
+          corners: corners.map(i => [i, +position.getX(i).toFixed(4), +position.getY(i).toFixed(4), +position.getZ(i).toFixed(4), line ? +line.getX(i).toFixed(2) : null, inner ? inner.getX(i) : null]),
         }
       })
     },

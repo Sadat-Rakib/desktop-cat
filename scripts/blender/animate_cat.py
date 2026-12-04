@@ -335,7 +335,7 @@ def clip_pose(name, t):
     if name == "Yawn":
         # Head lifts, eyes squeeze shut, ears fold back, mouth opens wide with the tongue curled, then a lick of the lips.
         up = pose(STAND, neck_pitch=.22, head_nod=-.48, head_roll=.06, ear_back=.55, ear_out=.25,
-                  lid_L=1., lid_R=1., jaw=.62, tongue_out=.10, tongue_curl=-.45)
+                  lid_L=1., lid_R=1., jaw=.62, tongue_out=.05, tongue_curl=.12)   # lying in the floor of the mouth, tip just raised
         p = seq(t, [(0, STAND), (.5, pose(up, jaw=.20, lid_L=.5, lid_R=.5)), (1.0, up), (1.6, up),
                     (2.0, pose(STAND, head_nod=.08, jaw=.06, tongue_out=.55, tongue_curl=.2)), (2.6, STAND)])
         return add(p, jaw=.03 * sin(TAU * t * 2.2) * window(t, 1.0, 1.1, 1.5, 1.6),
@@ -520,7 +520,7 @@ class Rig:
                 out = clamp(p["tongue_out"], 0, 1.5)
                 # With the jaw open and the tongue in, it settles back and up in the lower jaw, clear of the chin skin.
                 settle = clamp(p["jaw"] / .3) * clamp(1 - out / .3)
-                local = Matrix.Translation((0, .019 * out - .004 * settle, -.0015 * out - .004 * settle)) @ R("X", -p["tongue_curl"]).to_4x4()                     @ Matrix.Diagonal((1, 1 + .25 * out, 1, 1))
+                local = Matrix.Translation((0, .019 * out - .003 * settle, -.0015 * out)) @ R("X", -p["tongue_curl"]).to_4x4()                     @ Matrix.Diagonal((1, 1 + .25 * out, 1, 1))
                 M[name] = base @ local
             elif name in ("Jaw", "Ear.L", "Ear.R"):
                 D = self.delta(M, "Head")
