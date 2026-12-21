@@ -22,7 +22,7 @@ LEG_KEYS = {"FL": "Front.L", "FR": "Front.R", "HL": "Hind.L", "HR": "Hind.R"}
 
 # Gait parameters. The app moves the window at stance speed = travel / (duty * duration).
 WALK = dict(duration=1.0, travel=.150, duty=.62)
-RUN = dict(duration=.52, travel=.150, duty=.36)
+RUN = dict(duration=.52, travel=.190, duty=.40)
 
 # Clip lengths in seconds. Looping clips repeat their secondary cycles exactly.
 CLIPS = {
@@ -63,7 +63,7 @@ NEUTRAL = dict(
     chest_pitch=0., chest_yaw=0., chest_roll=0.,
     neck_pitch=0., neck_yaw=0.,
     head_yaw=0., head_nod=0., head_roll=0.,
-    jaw=0., tongue_out=0., tongue_curl=0., ear_back=0., ear_out=0., ear_L=0., ear_R=0., lid_L=0., lid_R=0.,
+    jaw=0., tongue_out=0., tongue_curl=0., ear_back=0., ear_out=0., ear_L=0., ear_R=0., ear_turn_L=0., ear_turn_R=0., lid_L=0., lid_R=0.,
     tail_pitch=.05, tail_yaw=.12, tail_bend=.13, tail_sweep=.0, tail_tip=.55,
     tail_wave=0., tail_phase=0., toy_x=.30, toy_y=-.06, toy_z=.025,
 )
@@ -125,10 +125,10 @@ STAND = pose(head_nod=.04)
 LOOK_AHEAD = dict(head_yaw=FORWARD, head_nod=.12)
 
 SIT = legs(pose(
-    root_x=-.020, root_z=-.150, root_pitch=.60,
+    root_x=-.020, root_z=-.158, root_pitch=.90,
     pelvis_pitch=-.10, spine_pitch=.05, chest_pitch=.06, neck_pitch=-.12,
     head_nod=.06, tail_pitch=-.35, tail_yaw=.95, tail_bend=-.02, tail_sweep=.32, tail_tip=.18,
-),  F=dict(x=-.048, z=0, paw=.08), H=dict(x=.060, z=0, paw=.95))
+),  F=dict(x=-.090, z=0, paw=.10, sz=-.022), H=dict(x=.060, z=0, paw=.95))
 SIT = legs(SIT, FL=dict(y=-.010), FR=dict(y=.012), HL=dict(y=.022), HR=dict(y=-.020))
 
 HALF_SIT = legs(pose(
@@ -136,11 +136,14 @@ HALF_SIT = legs(pose(
     tail_pitch=-.05, tail_yaw=.5, tail_sweep=.15, tail_tip=.25,
 ), F=dict(x=-.022), H=dict(x=.030, paw=.45))
 
+# A cat eating or drinking from a bowl crouches: hind legs folded under with the hocks flat, chest held off the
+# floor between bent front legs whose elbows point back and up, the shoulder blades standing above the back, and
+# the neck reaching down to the bowl. (It does not lie on its belly with the elbows splayed.)
 CROUCH = legs(pose(
-    root_x=-.010, root_z=-.105, root_pitch=-.06, pelvis_pitch=.10, spine_pitch=-.06, chest_pitch=-.14,
-    neck_pitch=-1.15, neck_yaw=-.05, head_yaw=FORWARD - .05, head_nod=1.15,
-    tail_pitch=-.25, tail_yaw=.85, tail_bend=-.02, tail_sweep=.28, tail_tip=.2,
-), F=dict(x=.030, z=0, paw=.55), H=dict(x=.035, z=0, paw=1.05))
+    root_x=-.010, root_z=-.115, root_pitch=-.02, pelvis_pitch=.30, spine_pitch=-.04, chest_pitch=-.34,
+    neck_pitch=-1.70, neck_yaw=-.05, head_yaw=FORWARD - .05, head_nod=0.95,
+    tail_pitch=-.25, tail_yaw=.55, tail_bend=-.02, tail_sweep=.16, tail_tip=.2,
+), F=dict(x=.000, z=0, paw=.50, sz=.014), H=dict(x=.040, z=0, paw=1.05))
 CROUCH = legs(CROUCH, FL=dict(y=.008), FR=dict(y=-.006), HL=dict(y=.018), HR=dict(y=-.016))
 
 SPHINX = legs(pose(
@@ -181,6 +184,13 @@ def blink(p, t, times, length=.16):
 def tail_life(p, t, period, amount=1., phase=0.):
     w = TAU * t / period + phase
     return add(p, tail_wave=.10 * amount, tail_phase=w, tail_yaw=.06 * amount * sin(w))
+
+def ear_listen(p, t, turns):
+    """Each ear swivels on its own toward a sound and back, as a cat's ears do every few seconds: (side, start,
+    hold, amount); positive turns the opening outward, negative forward and in."""
+    for side, start, hold, amount in turns:
+        p = add(p, **{"ear_turn_" + side: amount * window(t, start, start + .12, start + hold, start + hold + .25)})
+    return p
 
 def ear_twitch(p, t, times, side="R"):
     c = max((pulse(t, x, .09) for x in times), default=0)
@@ -233,8 +243,8 @@ def run(t):
     centre = {"F": .012, "H": .022}
     for k, off in offsets.items():
         front = k[0] == "F"
-        x, z, paw = foot_cycle(phase + off, g["travel"], g["duty"], .055 if front else .050,
-                               1.25 if front else .65, .30 if front else .45, .40 if front else .25)
+        x, z, paw = foot_cycle(phase + off, g["travel"], g["duty"], .062 if front else .060,
+                               1.35 if front else .80, .35 if front else .55, .45 if front else .25)
         p[k + "_x"] += x + centre[k[0]]
         p[k + "_z"] += z
         p[k + "_paw"] += paw
@@ -243,9 +253,11 @@ def run(t):
     w = TAU * phase
     flex = cos(w - .25)          # +1 gathered (hinds under the body), -1 extended
     flight = max(0, sin(w * 2 - 1.3))
-    p = add(p, root_z=.020 * flight - .006 * flex, root_pitch=.09 * sin(w - .2),
-            pelvis_pitch=.30 * flex, spine_pitch=-.12 * flex, chest_pitch=-.17 * flex,
-            neck_pitch=.06 * flex, head_nod=-.04 * sin(w - .2))
+    # The spine is the gallop: arched with all four paws gathered under the body, then stretched long with the
+    # front paws reaching out and the hinds trailing. The head stays level while the body rocks under it.
+    p = add(p, root_z=.026 * flight - .008 * flex, root_pitch=.06 * sin(w - .2),
+            pelvis_pitch=.26 * flex, spine_pitch=-.12 * flex, chest_pitch=-.14 * flex,
+            neck_pitch=.10 * flex - .05 * sin(w - .2), head_nod=-.10 * sin(w - .2))
     p = add(p, tail_wave=.05, tail_phase=w, tail_pitch=.08 * flex)
     return p
 
@@ -264,6 +276,7 @@ def clip_pose(name, t):
         p = blink(p, t, [1.1, 4.3])
         p = tail_life(p, t, 6, 1.)
         p = add(p, tail_tip=.25 * pulse(t, 4.9, .25))
+        p = ear_listen(p, t, [("R", .6, 1.1, .55), ("L", 2.3, .9, .45), ("L", 4.2, .6, -.25), ("R", 4.5, .8, .35)])
         return ear_twitch(p, t, [3.1])
     if name == "Walk":
         return walk(t)
@@ -308,6 +321,7 @@ def clip_pose(name, t):
                 head_nod=.04 * sin(TAU * t / 3))
         p = blink(p, t, [.9, 3.6, 3.85])
         p = add(p, tail_tip=.30 * pulse(t, 2.4, .2) + .25 * pulse(t, 5.1, .2), tail_yaw=.04 * sin(TAU * t / 6))
+        p = ear_listen(p, t, [("L", .4, 1.0, .50), ("R", 1.9, 1.3, .45), ("R", 3.9, .5, -.2), ("L", 4.9, .6, .35)])
         return ear_twitch(p, t, [4.6], "L")
     if name == "SitDown":
         return seq(t, [(0, STAND), (.50, HALF_SIT), (1.2, SIT)])
@@ -321,6 +335,7 @@ def clip_pose(name, t):
     if name == "Sleep":
         p = breathe(pose(SLEEP), t, 3.0, 1.8)
         p = add(p, ear_R=.25 * pulse(t, 2.2, .08), tail_tip=.15 * pulse(t, 4.4, .3))
+        p = ear_listen(p, t, [("L", 3.3, .7, .35)])       # an ear still turns to a sound while asleep
         return p
     if name == "Wake":
         awake = pose(SPHINX, head_yaw=.15, head_nod=.0, neck_pitch=.12)
@@ -335,7 +350,7 @@ def clip_pose(name, t):
     if name == "Yawn":
         # Head lifts, eyes squeeze shut, ears fold back, mouth opens wide with the tongue curled, then a lick of the lips.
         up = pose(STAND, neck_pitch=.22, head_nod=-.48, head_roll=.06, ear_back=.55, ear_out=.25,
-                  lid_L=1., lid_R=1., jaw=.62, tongue_out=.05, tongue_curl=.12)   # lying in the floor of the mouth, tip just raised
+                  lid_L=1., lid_R=1., jaw=.50, tongue_out=.05, tongue_curl=.12)   # lying in the floor of the mouth, tip just raised
         p = seq(t, [(0, STAND), (.5, pose(up, jaw=.20, lid_L=.5, lid_R=.5)), (1.0, up), (1.6, up),
                     (2.0, pose(STAND, head_nod=.08, jaw=.06, tongue_out=.55, tongue_curl=.2)), (2.6, STAND)])
         return add(p, jaw=.03 * sin(TAU * t * 2.2) * window(t, 1.0, 1.1, 1.5, 1.6),
@@ -431,7 +446,7 @@ def clip_pose(name, t):
         return add(p, tail_tip=.3 * pulse(t, 2.8, .3), ear_out=.1 * eating)
     if name == "Drink":
         # Lapping: the tongue flicks out, curls its tip under to touch the water and pulls back up, four times a second.
-        sip = pose(CROUCH, neck_pitch=-.92, head_nod=1.14, root_z=-.11)   # muzzle just above the water
+        sip = pose(CROUCH, neck_pitch=-1.55, head_nod=1.02)   # muzzle just above the water
         p = seq(t, [(0, STAND), (.7, sip), (4.3, sip), (5.0, STAND)])
         lap = window(t, .8, .9, 4.1, 4.3)
         w = TAU * t * 4
@@ -529,7 +544,7 @@ class Rig:
                     local = R("X", p["jaw"])
                 else:
                     side = 1 if name == "Ear.L" else -1
-                    local = R("X", -(p["ear_back"] + p["ear_" + name[-1]])) @ R("Y", side * p["ear_out"])
+                    local = R("X", -(p["ear_back"] + p["ear_" + name[-1]])) @ R("Y", side * (p["ear_out"] + p["ear_turn_" + name[-1]]))
                 M[name] = about(base.translation, D @ local @ D.inverted(), base)
             elif name.startswith("Fang."):
                 # Teeth retract into the gum with the jaw closed: fully collapsed, so no specks show.

@@ -55,7 +55,18 @@ if (jawOpen > 0.02 && vInner > 0.8 && vBindPosition.y > 0.3085) discard;
 // (a cat's lower lip is black skin), in place of the patchwork of the original model's tagged faces there.
 float below = 1.0 - step(0.3100, vBindPosition.y);
 vec3 q = vBindPosition;
-float lowerRim = jawOpen * below * smoothstep(0.3018, 0.3042, q.y)
+// Ears. The texture leaves white stitch-like dashes along each ear's base seam and a pale rim on its edge, which
+// made the ears look glued on, and paints the inside with a scaly pattern. Bright texels there are pulled down to
+// the surrounding fur, and the inside of the ear becomes soft pinkish-grey skin with only a trace of the texture.
+float earZone = smoothstep(0.366, 0.374, q.y) * smoothstep(0.022, 0.030, abs(q.x - 0.188)) * step(0.09, q.x) * step(q.x, 0.29);
+if (earZone > 0.0) {
+  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb *= mix(1.0, min(1.0, 0.16 / max(lum, 1e-3)), earZone);
+  float innerEar = earZone * smoothstep(0.380, 0.390, q.y) * smoothstep(0.15, 0.55, vBindNormal.z);
+  vec3 skin = vec3(0.30, 0.215, 0.20) * (0.85 + 0.6 * lum);
+  diffuseColor.rgb = mix(diffuseColor.rgb, skin, 0.8 * innerEar);
+}
+float lowerRim = jawOpen * below * smoothstep(0.3070, 0.3092, q.y)
   * (1.0 - smoothstep(0.019, 0.024, abs(q.x - 0.188))) * step(0.118, q.z) * step(q.z, 0.162);
 // The lips themselves: both lip edges lie on the lip plane in the bind pose, so a band measured from that plane
 // traces them smoothly, whatever the triangles there are like. The upper lip shows as a fine dark line, the
@@ -74,6 +85,15 @@ float pinkLip = below * smoothstep(0.04, 0.12, diffuseColor.r - diffuseColor.g) 
 // dark skin right back to the corner), rather than stretched fur in a sawtooth of light and dark triangles.
 float cornerSkin = 0.8 * jawOpen * smoothstep(0.010, 0.016, abs(q.x - 0.188)) * (1.0 - smoothstep(0.004, 0.007, abs(fromPlane)))
   * (1.0 - smoothstep(0.024, 0.029, abs(q.x - 0.188))) * step(0.116, q.z) * step(q.z, 0.150);
+// Closed, a real cat's mouth barely shows: a short soft line under the nose that fades out beneath the whisker
+// pads, not a slit across the muzzle (full width and black, it read as a puppet's grimace). So while the jaw is
+// shut the lip line is narrower, finer and grey-brown; it widens to the full dark lip rim as the mouth opens.
+float shut = 1.0 - smoothstep(0.02, 0.15, jawOpen);
+float closedLine = (fromPlane >= 0.0 ? 1.0 - smoothstep(0.0002, 0.0007, fromPlane) : 1.0 - smoothstep(0.0003, 0.0010, -fromPlane))
+  * (1.0 - smoothstep(0.008, 0.016, abs(q.x - 0.188))) * smoothstep(0.120, 0.126, q.z) * step(q.z, 0.165);
+lipBand = mix(lipBand, 0.55 * closedLine, shut);
+innerDark *= 1.0 - 0.6 * shut;
+pinkLip *= 1.0 - 0.55 * shut;
 float mouthDark = clamp(max(max(max(vLipCorner * jawOpen, cornerSkin), lipBand), max(max(innerDark, lowerRim), pinkLip)), 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.03, 0.03), mouthDark);
 if (!gl_FrontFacing && all(greaterThan(vBindPosition, ${MOUTH_MIN})) && all(lessThan(vBindPosition, ${MOUTH_MAX}))) {
@@ -84,7 +104,7 @@ if (!gl_FrontFacing && all(greaterThan(vBindPosition, ${MOUTH_MIN})) && all(less
 }`)
           // Dark lip skin and the closed mouth's inside must not catch specular glints either: on a dark
           // surface those read as light specks in the lip gap.
-          .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.85 * mouthDark;\n#include <opaque_fragment>')
+          .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.85 * mouthDark;\noutgoingLight = mix(outgoingLight, min(outgoingLight, diffuseColor.rgb * 1.4 + 0.015), earZone);\n#include <opaque_fragment>')
       }
       material.customProgramCacheKey = () => 'cat-mouth'
       material.needsUpdate = true

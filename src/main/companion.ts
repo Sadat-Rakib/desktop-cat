@@ -13,7 +13,7 @@ const clipLengths: Partial<Record<Pose, number>> = {
   Tail: 3000, Tilt: 2000, Happy: 3000, Wave: 3000, Pet: 3000, PetSit: 3000, PetLie: 3000,
 }
 // Stance speed of each gait in model metres per second, so planted paws do not skate.
-const gaitSpeed = { Walk: 0.2419, Run: 0.8013 }
+const gaitSpeed = { Walk: 0.2419, Run: 0.9135 }
 const nextPose: Partial<Record<Pose, Pose>> = { Jump: 'Land', SitDown: 'Sit', Lie: 'Sleep', PetSit: 'Sit', PetLie: 'Sleep' }
 
 export class Companion {

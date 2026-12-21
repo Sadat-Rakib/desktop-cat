@@ -109,6 +109,35 @@ tail_points = [
     (-.197,-.008,.278), (-.253,-.029,.273), (-.309,-.039,.298), (-.341,-.020,.351),
     (-.344,.023,.394), (-.357,.049,.439), (-.389,.043,.472),
 ]
+# The source tail is about 35 cm on a 48 cm head and body, longer than a house cat's (roughly 25-30 cm on 46 cm),
+# and it read as unnatural. Shorten every segment along its own direction, keeping each vertex's offset from the
+# segment, so the tail keeps its thickness and joins the rump unchanged.
+TAIL_SCALE = .80
+tail_old = [Vector(p) for p in tail_points]
+tail_new = [tail_old[0]]
+for a, b in zip(tail_old, tail_old[1:]):
+    tail_new.append(tail_new[-1] + (b - a) * TAIL_SCALE)
+tail_body = next(o for o in meshes if o.name == "G-chest001")
+moved = 0
+for v in tail_body.data.vertices:
+    if v.co.x > -.185:
+        continue
+    best = None
+    for i, (a, b) in enumerate(zip(tail_old, tail_old[1:])):
+        d = b - a
+        t = (v.co - a).dot(d) / d.length_squared
+        t = max(0., t) if i == len(tail_old) - 2 else min(1., max(0., t))
+        gap = (v.co - a - d * t).length
+        if best is None or gap < best[0]:
+            best = (gap, i, t)
+    gap, i, t = best
+    if gap > .045:
+        continue
+    v.co += (tail_new[i] - tail_old[i]) + (tail_old[i + 1] - tail_old[i]) * (t * (TAIL_SCALE - 1))
+    moved += 1
+tail_body.data.update()
+print("tail vertices shortened:", moved)
+tail_points = [tuple(p) for p in tail_new]
 for i, (a, b) in enumerate(zip(tail_points, tail_points[1:])):
     bone(f"Tail{i+1}", a, b, f"Tail{i}" if i else "Pelvis")
 
