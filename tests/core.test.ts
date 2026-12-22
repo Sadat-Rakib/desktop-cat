@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampOverlay, approach } from '../src/main/geometry'
+import { clampOverlay, approach, strollX } from '../src/main/geometry'
 import { choosePose, updatePet } from '../src/shared/behavior'
 import { defaults, freshPet, localDay, settingsFrom, type Saved } from '../src/shared/model'
 import { dueNotices, isQuiet } from '../src/shared/schedule'
@@ -101,4 +101,21 @@ it('packages the supplied textured mesh, skeleton, and all required actions in a
   const inventory = Object.keys({ Idle:1, Walk:1, Run:1, Turn:1, Jump:1, Land:1, Sit:1, Lie:1, Sleep:1, Stretch:1, Yawn:1, Groom:1, Tail:1, Wave:1, Pet:1, Tilt:1, Happy:1, Eat:1, Drink:1, Play:1, Stand:1, Wake:1, SitDown:1, PetSit:1, PetLie:1 }).sort()
   expect(model.animations.map((clip: { name: string }) => clip.name).sort()).toEqual(inventory)
   for (const clip of model.animations) expect(clip.channels.length).toBeGreaterThanOrEqual(27)
+})
+
+it('strolls at least a body length and never leaves the screen', () => {
+  const area = { x: 100, y: 0, width: 1500, height: 800 }
+  for (let x = 100; x <= 1260; x += 40) for (const side of [0, 0.9]) for (const amount of [0, 0.5, 1]) {
+    const to = strollX(x, area, 340, side, amount)
+    expect(Math.abs(to - x)).toBeGreaterThanOrEqual(339)
+    expect(to).toBeGreaterThanOrEqual(100)
+    expect(to).toBeLessThanOrEqual(1260)
+  }
+})
+it('uses the gait speeds and clip lengths the animations were made with', () => {
+  const made = JSON.parse(readFileSync(resolve('assets/processed/clips.json'), 'utf8'))
+  const source = readFileSync(resolve('src/main/companion.ts'), 'utf8')
+  expect(source).toContain(`Walk: ${made.walkSpeed.toFixed(4)}, Run: ${made.runSpeed.toFixed(4)}`)
+  const lengths = source.slice(source.indexOf('clipLengths'), source.indexOf('gaitSpeed'))
+  for (const [, clip, ms] of lengths.matchAll(/(\w+): (\d+)/g)) expect([clip, Number(ms)]).toEqual([clip, made.clips[clip]])
 })

@@ -16,3 +16,12 @@ export function approach(a: Point, b: Point, step: number): Point {
   if (remaining <= step) return b
   return { x: a.x + (b.x - a.x) * step / remaining, y: a.y + (b.y - a.y) * step / remaining }
 }
+/** Where to stroll next: always a real walk (at least a body length), turning back when the screen edge is close. */
+export function strollX(x: number, area: Rectangle, width: number, side: number, amount: number) {
+  const low = area.x, high = Math.max(area.x, area.x + area.width - width)
+  const shortest = Math.min(width, (high - low) / 2), longest = Math.max(shortest, area.width * 0.45)
+  const step = shortest + (longest - shortest) * amount
+  const direction = side < 0.5 ? -1 : 1
+  const room = direction < 0 ? x - low : high - x
+  return constrain(x + (room >= shortest ? direction : -direction) * step, low, high)
+}

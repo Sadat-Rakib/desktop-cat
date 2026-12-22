@@ -247,7 +247,7 @@ export function Overlay() {
       })
       if (!live) { for (const item of disposables) item.dispose(); return }
       model = loaded.scene
-      model.position.x = .057
+      model.position.x = .08          // centres the widest poses (run, jump, play), tail included
       pivot.add(model)
       props.attach(model)
       mouth = shadeMouth(model)

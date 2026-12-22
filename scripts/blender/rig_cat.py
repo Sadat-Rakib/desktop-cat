@@ -141,10 +141,12 @@ tail_points = [tuple(p) for p in tail_new]
 for i, (a, b) in enumerate(zip(tail_points, tail_points[1:])):
     bone(f"Tail{i+1}", a, b, f"Tail{i}" if i else "Pelvis")
 
+# The elbow sits at the belly line, as in life: humerus and forearm are about equally long. (It used to be 3 cm
+# lower, below the belly, so the visible leg bent in the middle like a tube.)
 # hip/shoulder, knee/elbow, ankle/wrist, ball of the foot, toe tip (measured from the paw profiles)
 legs = {
-    "Front.R": ((.103,-.033,.226), (.065,-.024,.104), (.076,-.029,.038), (.087,-.034,.016), (.108,-.038,.012), "Chest"),
-    "Front.L": ((.110,.045,.226), (.114,.044,.106), (.147,.042,.038), (.157,.040,.016), (.184,.038,.012), "Chest"),
+    "Front.R": ((.103,-.033,.226), (.070,-.029,.136), (.076,-.029,.038), (.087,-.034,.016), (.108,-.038,.012), "Chest"),
+    "Front.L": ((.110,.045,.226), (.106,.044,.136), (.147,.042,.038), (.157,.040,.016), (.184,.038,.012), "Chest"),
     "Hind.R": ((-.158,-.037,.242), (-.125,-.047,.137), (-.167,-.059,.074), (-.142,-.056,.016), (-.110,-.054,.012), "Pelvis"),
     "Hind.L": ((-.152,.047,.242), (-.121,.047,.137), (-.171,.039,.072), (-.138,.050,.015), (-.102,.054,.012), "Pelvis"),
 }
@@ -207,10 +209,14 @@ def weights_for(p, mesh_name):
         return weights
     weights.update(chain(p, ["Pelvis", "Spine", "Chest"]))
     neck = smooth(.080,.162,x) * smooth(.237,.336,z)
+    # The head is sculpted turned to the side, so the skin under the jaw hangs beside the neck, low enough to be
+    # taken for chest. It is throat: it goes with the neck and head.
+    under_jaw = (1-smooth(-.060,-.022,y)) * smooth(.105,.150,x)
+    neck = max(neck, under_jaw * smooth(.170,.262,z))
     mix(weights, neck, {"Neck": 1})
     head = smooth(.274,.351,z) * smooth(.09,.16,x)
     if y < -.065 and x > .115:
-        head = max(head, smooth(.277,.316,z) * (1-smooth(-.083,-.042,y)))
+        head = max(head, smooth(.255,.300,z) * (1-smooth(-.088,-.046,y)))
     mix(weights, head, {"Head": 1})
     mix(weights, jaw_weight(p), {"Jaw": 1})
     ear = smooth(.378,.419,z) * smooth(.10,.125,x)
@@ -240,7 +246,7 @@ def weights_for(p, mesh_name):
         mix(weights, influence, chain(p, [key+"Upper",key+"Lower",key+"Paw",key+"Toe"], spread=.26))
     return weights
 
-def smooth_skin(obj, weights, apart=()):
+def smooth_skin(obj, weights, apart=(), rounds=6, area=None):
     # Diffuse the regional weights over real mesh edges at shared joints and UV seams.
     pairs = np.array([edge.vertices[:] for edge in obj.data.edges], dtype=np.int32)
     src, dst = pairs.T
@@ -249,7 +255,8 @@ def smooth_skin(obj, weights, apart=()):
     for index in apart:
         split[index, 0] += 10                      # lower-lip copies of the cut stay apart from the upper lip
     _, inverse, weld_counts = np.unique(split, axis=0, return_inverse=True, return_counts=True)
-    for _ in range(6):
+    for _ in range(rounds):
+        before = weights
         sums = np.zeros_like(weights)
         np.add.at(sums, src, weights[dst])
         np.add.at(sums, dst, weights[src])
@@ -257,6 +264,8 @@ def smooth_skin(obj, weights, apart=()):
         weld = np.zeros((len(weld_counts), weights.shape[1]))
         np.add.at(weld, inverse, weights)
         weights = weld[inverse] / weld_counts[inverse, None]
+        if area is not None:
+            weights = before + (weights - before) * area[:, None]
     return weights
 
 # The source mesh is closed over the mouth, so opening the jaw could only stretch skin. Cut the lip slit
@@ -380,6 +389,11 @@ for obj in meshes:
             data[vertex.index, index] = w
     if obj.name == "G-chest001":
         data = smooth_skin(obj, data, sorted(lip_jaw))
+        # The throat and nape bend over a wide band. With the head turned forward and down to a bowl, the narrow
+        # blend folded the throat skin over itself into a hard white crease. The face itself stays rigid.
+        nape = np.array([smooth(.05, .09, v.co.x) * smooth(-.104, -.086, v.co.y) * smooth(.15, .19, v.co.z)
+                         * (1 - smooth(.345, .372, v.co.z)) for v in obj.data.vertices])
+        data = smooth_skin(obj, data, sorted(lip_jaw), rounds=150, area=nape)
         jaw_col, head_col = columns["Jaw"], columns["Head"]
         # Towards the mouth corners both lips share the jaw's motion, so the gape tapers into the corners and
         # the mouth opens as a rounded shape, not a box torn open to full height right to its corners.
@@ -555,6 +569,28 @@ skinned_part("TeethLower", teeth(False), enamel, lambda co: {"Fang.L": 1.0})
 bpy.ops.object.select_all(action="DESELECT")
 rig.select_set(True)
 bpy.context.view_layer.objects.active = rig
+# The source cat's trunk is short for its height, which made it look like a box on legs. Measured against
+# Muybridge's photographs of a walking cat, lengthen the loin: everything behind the ribs moves back, eased over
+# the waist. The head and mouth (whose shader uses fixed positions) do not move. Skin weights are already set.
+LOIN = .042
+def lengthen(x):
+    return x - LOIN * (1 - smooth_step(-.105, .045, x))
+def smooth_step(a, b, v):
+    u = min(1., max(0., (v - a) / (b - a)))
+    return u * u * (3 - 2 * u)
+for v in body.data.vertices:
+    v.co.x = lengthen(v.co.x)
+body.data.update()
+bpy.ops.object.mode_set(mode="EDIT")
+for name in rest:
+    if name == "Root":
+        continue
+    a, b = rest[name]
+    a, b = Vector((lengthen(a.x), a.y, a.z)), Vector((lengthen(b.x), b.y, b.z))
+    rest[name] = (a, b)
+    armature.edit_bones[name].head, armature.edit_bones[name].tail = a, b
+bpy.ops.object.mode_set(mode="OBJECT")
+legs = {k: (*(((lengthen(q[0]), q[1], q[2])) for q in v[:5]), v[5]) for k, v in legs.items()}
 sys.path.insert(0, str(Path(__file__).parent))
 from animate_cat import animate
 animate(rig, rest, parents, legs, scene)

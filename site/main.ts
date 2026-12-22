@@ -15,7 +15,8 @@ const holds: Record<string, number> = { Sit: 6, Sleep: 7, Walk: 3.2 }
 const after: Record<string, string> = { SitDown: 'Sit', Sit: 'Stand', Lie: 'Sleep', Sleep: 'Wake', Jump: 'Land', PetSit: 'Sit', PetLie: 'Sleep' }
 const seated = new Set(['SitDown', 'Sit', 'PetSit']), asleep = new Set(['Lie', 'Sleep', 'PetLie'])
 const whims = ['Tail', 'Tilt', 'SitDown', 'Groom', 'Yawn', 'Stretch', 'Walk', 'Happy', 'Walk']
-const WALK_SPEED = 0.2419 // metres per second at the planted paw; matches assets/processed/clips.json
+// The view follows the walking cat, so it only drifts slowly across the stage while it strides.
+const WALK_SPEED = .1
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
 renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -64,8 +65,10 @@ function size() {
   const { clientWidth: w, clientHeight: h } = host
   renderer.setSize(w, h, false)
   const aspect = w / h
-  camera.left = -.36 * aspect; camera.right = .36 * aspect
-  camera.top = .40; camera.bottom = -.32
+  // Always wide enough for the whole cat, tail included, wherever it stands on its little stage.
+  const half = Math.max(.36, .60 / aspect)
+  camera.left = -half * aspect; camera.right = half * aspect
+  camera.bottom = -.24 - .22 * half; camera.top = camera.bottom + 2 * half
   camera.updateProjectionMatrix()
 }
 new ResizeObserver(size).observe(host)
@@ -154,7 +157,7 @@ new GLTFLoader().load('./cat.glb', gltf => {
       part.frustumCulled = false
     }
   })
-  model.position.x = -.05
+  model.position.x = .08
   pivot.add(model)
   props.attach(model)
   mouth = shadeMouth(model)
