@@ -3,6 +3,31 @@ from collections import Counter, defaultdict
 import numpy as np
 
 
+# Height of the sculpted lip seam (where the upper lip overhangs the lower), traced on the original model from one
+# corner of the mouth to the other: (mm right of the muzzle's middle, y there, z there).
+SEAM = [(-22.1, -.1275, .3106), (-20.6, -.1293, .3096), (-19.4, -.1314, .3089), (-18.3, -.1338, .3085), (-17.2, -.1365, .3082),
+        (-15.2, -.1384, .3079), (-13.6, -.1411, .3080), (-11.5, -.1437, .3082), (-9.0, -.1457, .3087), (-6.3, -.1479, .3096),
+        (-2.8, -.1490, .3109), (0, -.1496, .3110), (3.1, -.1479, .3095), (6.1, -.1463, .3088), (8.7, -.1445, .3084),
+        (11.1, -.1425, .3083), (13.3, -.1405, .3084), (14.8, -.1376, .3086), (16.7, -.1358, .3090), (18.1, -.1336, .3095),
+        (19.7, -.1317, .3103), (21.2, -.1298, .3112)]
+_XS = [-28.] + [x for x, _, _ in SEAM] + [27.]
+_DROP = [0.] + [.3122 - .05 * (y + .150) - z for _, y, z in SEAM] + [0.]
+
+
+def seam_drop(co):
+    """How far the sculpted seam lies below the flat gape plane at this x (and y: only the muzzle has one).
+    It never depends on z, so raising a point by it (`flat`) and lowering it again are exact opposites."""
+    ramp = min(1., max(0., (-.086 - co.y) / .024))
+    return float(np.interp((co.x - .188) * 1000, _XS, _DROP)) * ramp * ramp * (3 - 2 * ramp)
+
+
+def flatten(mesh, sign=1):
+    """Raise the muzzle so the lip seam lies on the gape plane, where all the lip work happens; -1 undoes it."""
+    for v in mesh.vertices:
+        v.co.z += sign * seam_drop(v.co)
+    mesh.update()
+
+
 def in_mouth(co):
     depth = max(0., co.y + .150)
     return co.y < -.122 and .298 < co.z < .324 and abs(co.x - .188) < .015 + .38 * depth

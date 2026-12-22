@@ -229,6 +229,20 @@ if (new URLSearchParams(location.search).has('debug')) {
       pivot.traverse(o => { if (prefixes.some(p => o.name.startsWith(p))) o.visible = !hidden })
       return prefixes
     },
+    /** Paint every material one flat colour (back faces white-ish blue) to find which part a blemish belongs to. */
+    flat(mode: 'colour' | 'map' | 'off') {
+      const legend: Record<string, string> = {}
+      const colours = [0x303030, 0xffff00, 0x00ff00, 0xff8000, 0xff0000, 0xff00ff, 0x00ffff, 0x8000ff, 0x0000ff, 0x808000]
+      pivot.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return
+        const kept = (o.userData.kept ??= o.material) as THREE.MeshStandardMaterial
+        if (mode === 'off') { o.material = kept; return }
+        const i = Object.keys(legend).indexOf(kept.name), at = i < 0 ? Object.keys(legend).length : i
+        legend[kept.name] = '#' + colours[at % 10].toString(16).padStart(6, '0')
+        o.material = new THREE.MeshBasicMaterial(mode === 'map' ? { map: kept.map, side: kept.side } : { color: colours[at % 10], side: kept.side })
+      })
+      return legend
+    },
     names: () => { const n: string[] = []; pivot.traverse(o => { if (o instanceof THREE.Mesh) n.push(`${o.name}|${o.parent?.name}`) }); return n },
     /** Render a labelled grid: specs are [clip, t, azimuth, elevation, zoom, x, y, z]. */
     sheet(specs: [string, number, number?, number?, number?, number?, number?, number?, string?][], cols = 4, cw = 300, ch = 230) {

@@ -38,6 +38,39 @@ if padded.exists():
     source = bpy.data.images.load(str(padded))
     atlas.pixels.foreach_set(np.array(source.pixels[:], dtype=np.float32))
     bpy.data.images.remove(source)
+# White stitches are painted into the dark fur all along the seam where each ear meets the head, and show as light
+# dashes. Repaint every small bright spot on the ears and around their base from the dark fur next to it.
+paint = np.array(atlas.pixels[:], dtype=np.float32).reshape(2048, 2048, 4)
+light = paint[..., :3].mean(-1)
+R = 9
+near_ear = np.zeros((2048, 2048), dtype=bool)
+head_skin = next(o for o in meshes if o.name == "G-chest001").data
+corners = head_skin.uv_layers.active.data
+for face in head_skin.polygons:
+    c = face.center
+    if (.362 if abs(c.x - .188) < .034 else .345) < c.z < .43 and .012 < abs(c.x - .188) < .075 and -.125 < c.y < -.02:
+        uvs = [corners[i].uv for i in face.loop_indices]
+        u0, u1 = (int(f(q.x for q in uvs) * 2048) for f in (min, max))
+        v0, v1 = (int(f(q.y for q in uvs) * 2048) for f in (min, max))
+        if u1 - u0 < 120 and v1 - v0 < 120:
+            near_ear[max(0, v0 - 2):v1 + 3, max(0, u0 - 2):u1 + 3] = True
+white = near_ear & (light > .40)
+for v, u in zip(*np.nonzero(white)):                   # only where there is dark fur right beside it
+    white[v, u] = np.percentile(light[max(0, v - R):v + R + 1, max(0, u - R):u + R + 1], 25) < .17
+for _ in range(2):                                     # and the halo that filtering left around them
+    grown = white.copy()
+    grown[1:] |= white[:-1]; grown[:-1] |= white[1:]; grown[:, 1:] |= white[:, :-1]; grown[:, :-1] |= white[:, 1:]
+    white = grown
+source = paint.copy()
+for v, u in zip(*np.nonzero(white)):
+    a, b = max(0, v - R), max(0, u - R)
+    dv, du = np.nonzero(~white[a:v + R + 1, b:u + R + 1] & (light[a:v + R + 1, b:u + R + 1] < .28))
+    if len(dv):
+        pick = np.argsort((dv + a - v) ** 2 + (du + b - u) ** 2)[:12]
+        k = pick[(v * 7 + u * 3) % len(pick)]
+        paint[v, u, :3] = source[a + dv[k], b + du[k], :3]
+print("EAR DASHES repainted", int(white.sum()), "of", int(near_ear.sum()), "texels", flush=True)
+atlas.pixels.foreach_set(paint.ravel())
 atlas.pack()
 atlas.name = "GreyTabb atlas"
 for material in list(bpy.data.materials):
@@ -93,7 +126,7 @@ bone("Jaw", (.188,-.092,.313), (.188,-.150,.302), "Head")
 bone("Tongue", (.188,-.113,.3115), (.188,-.141,.3105), "Jaw")
 # Canines retract into the gums while the mouth is shut (scaled along these bones by the animation).
 bone("Fang.U", (.188,-.1502,.3130), (.188,-.1502,.3090), "Head")
-bone("Fang.L", (.188,-.1487,.3112), (.188,-.1487,.3146), "Jaw")
+bone("Fang.L", (.188,-.1436,.3112), (.188,-.1436,.3146), "Jaw")
 bone("Ear.R", (.142,-.090,.375), (.130,-.090,.420), "Head")
 bone("Ear.L", (.226,-.080,.375), (.240,-.095,.417), "Head")
 eye_names = {"G-rightEye002": "Lid.R", "G-leftEye003": "Lid.L"}
@@ -218,7 +251,7 @@ def weights_for(p, mesh_name):
     if y < -.065 and x > .115:
         head = max(head, smooth(.255,.300,z) * (1-smooth(-.088,-.046,y)))
     mix(weights, head, {"Head": 1})
-    mix(weights, jaw_weight(p), {"Jaw": 1})
+    mix(weights, jaw_weight(p + Vector((0, 0, seam_drop(p)))), {"Jaw": 1})
     ear = smooth(.378,.419,z) * smooth(.10,.125,x)
     mix(weights, ear, {"Ear.L" if x > .185 else "Ear.R": 1})
     if .320 < z < .380 and x > .140 and y < -.100:
@@ -273,10 +306,11 @@ def smooth_skin(obj, weights, apart=(), rounds=6, area=None):
 import bmesh
 lip_jaw, lip_head = set(), set()
 body = next(o for o in meshes if o.name == "G-chest001")
+sys.path.insert(0, str(Path(__file__).parent))
+from lips import flatten, in_mouth, lip_side, seam_drop, tag_lip_line
+flatten(body.data)                                     # undone at the very end, once every lip step is done
 bm = bmesh.new()
 bm.from_mesh(body.data)
-sys.path.insert(0, str(Path(__file__).parent))
-from lips import in_mouth, lip_side, tag_lip_line
 # Slice the muzzle cleanly along the gape plane, then open the slice.
 region = [f for f in bm.faces if all(in_mouth(v.co) for v in f.verts)]
 bmesh.ops.bisect_plane(bm, geom=list({*region, *(e for f in region for e in f.edges), *(v for f in region for v in f.verts)}),
@@ -290,9 +324,10 @@ def face_is_jaw(f):
         return f.normal.z > 0
     return sum(sides) / len(sides) < 0
 bm.normal_update()
-# The slit's inner surfaces (thin horizontal flaps between the lips) would hang as ragged strips once the
-# mouth opens. Remove them so the opening edge is the outer lip line, and the mouth interior fills it.
-slit = [f for f in bm.faces if in_mouth(f.calc_center_median()) and abs(f.normal.z) > .45
+# The upper lip overhangs the lower: its underside (facing down) stays on the head, so closed lips keep the
+# sculpted crease with nothing to see through. Whatever faces up inside the slit would hang as ragged strips.
+slit = [f for f in bm.faces if in_mouth(f.calc_center_median()) and f.normal.z > .45
+        and abs(f.calc_center_median().x - .188) < .017       # at the corners nothing overhangs: that is outer skin
         and max(abs(lip_side(v.co)) for v in f.verts) < .0012]
 jaw_faces = {f for f in bm.faces if f not in slit and face_is_jaw(f)}
 bmesh.ops.delete(bm, geom=slit, context="FACES_ONLY")
@@ -349,6 +384,7 @@ def inner(f):
 hidden = {f for f in bm.faces if inner(f)}
 bm.verts.index_update()
 inner_verts = {v.index for v in bm.verts if v.link_faces and all(f in hidden for f in v.link_faces)}
+inner_touch = {v.index for f in hidden for v in f.verts}
 print("INNER mouth faces tagged", len(hidden), flush=True)
 print("SLIT removed", len(slit), "faces", flush=True)
 bm.verts.index_update()
@@ -378,7 +414,9 @@ for obj in meshes:
     data = np.zeros((len(obj.data.vertices), len(names)))
     cache = {}
     for vertex in obj.data.vertices:
-        p = vertex.co
+        p = vertex.co.copy()
+        if obj is body:
+            p.z -= seam_drop(p)                        # weights go by the real shape
         key = tuple(round(float(x), 5) for x in p)
         weights = cache.get(key)
         if weights is None:
@@ -399,11 +437,15 @@ for obj in meshes:
         # the mouth opens as a rounded shape, not a box torn open to full height right to its corners.
         for index in lip_jaw | lip_head:
             y = obj.data.vertices[index].co.y
+            # Only near the lips: further down, the chin moves wholly with the jaw (tapered, it got a notch).
+            deep = min(1., max(0., (-lip_side(obj.data.vertices[index].co) - .002) / .006))
+            whole = data[index].copy()
             taper = min(1., max(0., (y + .136) / .012))
             share = .5 * taper * taper * (3 - 2 * taper)
             jaw = 1 - share if index in lip_jaw else share
             data[index] = 0
             data[index, jaw_col], data[index, head_col] = jaw, 1 - jaw
+            data[index] = (1 - deep) * data[index] + deep * whole
     for vertex in obj.data.vertices:
         weights = data[vertex.index]
         strongest = np.argsort(weights)[-4:]
@@ -479,9 +521,16 @@ def flat_material(name, colour, rough):
 # lip (on the jaw, dipping to hold the tongue). Its rim follows the measured lip outline seen from above,
 # so it meets the lips exactly. Closed, it sits flat behind the meeting lips; open, it lines the whole gape.
 RINGS, THROAT_Y, PLANE_Z = 7, -.112, .3122
-edge_rim = defaultdict(list)
+edge_uses = defaultdict(int)
+for poly in body.data.polygons:
+    for key in poly.edge_keys:
+        edge_uses[key] += 1
+cut_verts = {i for key, uses in edge_uses.items() if uses == 1 for i in key}      # the open lip edges themselves
+edge_rim, outer_rim = defaultdict(list), defaultdict(list)       # the cut itself; the upper lip's edge in front of it
 for v in body.data.vertices:
-    if in_mouth(v.co) and abs(lip_side(v.co)) < .0002:
+    if v.index in lip_head and in_mouth(v.co) and abs(lip_side(v.co)) < .0004:
+        outer_rim[round((v.co.x - .188) / .001)].append(v.co.y)
+    if v.index in cut_verts and in_mouth(v.co) and abs(lip_side(v.co)) < .0002:
         edge_rim[round((v.co.x - .188) / .001)].append(v.co.y)
 bins = sorted(edge_rim)
 lo, hi = bins[0], bins[-1]
@@ -489,6 +538,8 @@ while lo < 0 and lo + 1 in edge_rim and edge_rim.get(lo) is None: lo += 1
 outline = {b: min(edge_rim[b]) for b in range(lo, hi + 1) if b in edge_rim}
 xs = sorted(outline)
 smooth = {b: sum(outline[c] for c in xs if abs(c - b) <= 2) / sum(1 for c in xs if abs(c - b) <= 2) for b in xs}
+front_lip = {b: min(min(outer_rim.get(b, [0])), outline[b]) for b in xs}
+front_lip = {b: sum(front_lip[c] for c in xs if abs(c - b) <= 2) / sum(1 for c in xs if abs(c - b) <= 2) for b in xs}
 def corner_share(y):                                   # the same corner taper as the lip skin
     taper = min(1., max(0., (y + .136) / .012))
     return .5 * taper * taper * (3 - 2 * taper)
@@ -498,14 +549,15 @@ scene.collection.objects.link(mouth_obj)
 bm = bmesh.new()
 grid, info = {}, {}
 for c, b in enumerate(xs):
-    x0, y0 = .188 + b * .001, smooth[b] + .0006
-    share = corner_share(y0)
+    x0 = .188 + b * .00096
     for row in range(2 * RINGS + 2):
         upper = row <= RINGS
+        y0 = (front_lip if upper else smooth)[b] + .0006
+        share = corner_share(y0)
         t = (row if upper else 2 * RINGS + 1 - row) / RINGS
         x = .188 + (x0 - .188) * (1 - .80 * t ** 1.6)
         y = y0 + (THROAT_Y - y0) * t
-        z = PLANE_Z + (.0018 * sin(pi * t) + .0006 * t if upper else -.0052 * sin(pi / 2 * min(1., t * 1.6)) ** .7)
+        z = PLANE_Z + (.0018 * sin(pi * t) + .0006 * t if upper else -.0052 * (1 - (b / 24) ** 2) * sin(pi / 2 * min(1., t * 1.6)) ** .7)
         jaw = share if upper else 1 - share
         grid[c, row] = bm.verts.new((x, y, z))
         info[grid[c, row]] = (1 - jaw, jaw, t, upper)
@@ -518,9 +570,19 @@ cheeks = set()
 for c in (0, len(xs) - 1):
     for r in range(RINGS):
         cheeks.add(bm.faces.new([grid[c, r], grid[c, r + 1], grid[c, 2 * RINGS - r], grid[c, 2 * RINGS + 1 - r]]))
+# A dark divider down the middle, shown only while the mouth is barely open: from the side, one could otherwise look
+# in between the lips and out at the other corner.
+divider = []
+for k in range(4):
+    y = smooth[0] + .006 + (THROAT_Y - smooth[0] - .006) * k / 3
+    for upper in (True, False):
+        v = bm.verts.new((.188, y, PLANE_Z + (.001 if upper else -.004)))
+        info[v] = (1., 0., 2., True) if upper else (0., 1., 2., False)
+        divider.append(v)
+walls = {bm.faces.new([divider[2 * k + i] for i in order]) for k in range(3) for order in ((0, 1, 3, 2),)}
 bm.normal_update()
 centre = Vector((.188, (smooth[0] + THROAT_Y) / 2, PLANE_Z))
-for face in bm.faces:                                  # palate faces down, floor up, throat wall forward
+for face in set(bm.faces) - walls:                     # palate faces down, floor up, throat wall forward
     ups = [info[v][3] for v in face.verts]
     if face in cheeks:                                 # cheeks face the middle of the mouth
         want = (centre - face.calc_center_median()).dot(face.normal)
@@ -550,7 +612,7 @@ def teeth(upper):
     def build(bm):
         tip_dir = -1 if upper else 1
         root_z = .3130 if upper else .3112
-        front = -.1502 if upper else -.1487
+        front = -.1502 if upper else -.1436         # the lower lip sits behind the upper
         def cone(x, y, radius, depth, rake):
             made = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=radius, radius2=radius * .08, depth=depth)
             for v in made["verts"]:
@@ -612,6 +674,17 @@ for face, open_face in zip(body.data.polygons, evaluated.polygons):
             for i in face.vertices:
                 corner[i] = max(corner[i], amount)
 body.evaluated_get(depsgraph).to_mesh_clear()
+# Ease the tint out over the neighbouring skin (vertices at one place count as one), so the dark lip corner of an
+# open mouth ends softly instead of in single black triangles.
+place = {}
+spot = np.array([place.setdefault(tuple(round(x, 5) for x in v.co), len(place)) for v in body.data.vertices])
+ends = spot[np.array([e.vertices[:] for e in body.data.edges])]
+tint = np.zeros(len(place)); np.maximum.at(tint, spot, corner)
+links = np.maximum(1, np.bincount(ends.ravel(), minlength=len(place)))
+for _ in range(5):
+    around = np.bincount(ends[:, 0], tint[ends[:, 1]], len(place)) + np.bincount(ends[:, 1], tint[ends[:, 0]], len(place))
+    tint = .5 * tint + .5 * around / links
+corner = tint[spot].astype(np.float32)
 inner_tag = np.zeros(len(body.data.vertices), dtype=np.float32)
 inner_tag[sorted(inner_verts)] = 1.
 # Also the lips' own inner walls: skin behind the measured lip outline, near the lip plane, that does not
@@ -620,7 +693,7 @@ inner_tag[sorted(inner_verts)] = 1.
 # catch the outer skin at the sides of the lips).
 span = defaultdict(list)
 for v in body.data.vertices:
-    if in_mouth(v.co) and abs(lip_side(v.co)) < .0002:
+    if v.index in cut_verts and in_mouth(v.co) and abs(lip_side(v.co)) < .0002:
         span[round(v.co.y / .001)].append(v.co.x)
 walls = 0
 for v in body.data.vertices:
@@ -631,6 +704,29 @@ for v in body.data.vertices:
         if inner_tag[v.index] == 0:
             walls += 1
             inner_tag[v.index] = .6       # lip walls stay, dark, as the inner rim of an open lip (the app hides 1s)
+# How far each point of the upper lip's underside lies inside the lip's edge. Open, the app cuts the underside off
+# along a smooth line a little way in, where the mouth lining takes over (its own inner edge is ragged).
+# Skin with a clear view out to the side, up or down, is outer skin, whatever else suggests it is inside.
+skin = BVHTree.FromPolygons([v.co for v in body.data.vertices], [p.vertices for p in body.data.polygons])
+seen_outside = set()
+for v in body.data.vertices:
+    if v.co.y < -.105 and .296 < v.co.z < .330 and abs(v.co.x - .188) < .032:
+        out = 1 if v.co.x > .188 else -1
+        for d in (Vector((out, -.6, -.6)).normalized(), Vector((out, -.6, .4)).normalized()):
+            if v.normal.dot(d) > .1 and skin.ray_cast(v.co + v.normal * 2e-5 + d * 2e-5, d, .05)[0] is None:
+                seen_outside.add(v.index)
+rim_points = [Vector((.188 + b * .001, front_lip[b])) for b in xs]
+under = np.zeros(len(body.data.vertices), dtype=np.float32)
+for v in body.data.vertices:
+    b = (v.co.x - .188) / .001
+    near = .012 if v.index in inner_touch else .002
+    if v.index in seen_outside and v.normal.z > -.35 and abs(v.co.x - .188) > .019:
+        continue
+    if v.index not in lip_jaw and -.002 < lip_side(v.co) < near and xs[0] < b < xs[-1]:
+        if v.co.y > np.interp(b, xs, [front_lip[c] for c in xs]):
+            q = Vector((v.co.x, v.co.y))
+            under[v.index] = min((q - r).length for r in rim_points)
+body.data.attributes.new("_UNDER", "FLOAT", "POINT").data.foreach_set("value", under)
 print("LIP WALLS tagged", walls, flush=True)
 # And whatever of the original sealed mouth lies deeper still: anything between the lip edges, more than a
 # centimetre behind the front of the lips and near the lip plane, is inside the head (the outer muzzle, chin
@@ -647,13 +743,18 @@ for v in body.data.vertices:
     if xs_here and max(xs_here) - min(xs_here) > .02 and min(xs_here) + margin < co.x < max(xs_here) - margin             and inner_tag[v.index] == 0:
         inner_tag[v.index] = 1.
         deep += 1
-print("DEEP MOUTH tagged", deep, flush=True)
+inner_tag[sorted(i for i in seen_outside if lip_side(body.data.vertices[i].co) < 0)] = 0.
+print("DEEP MOUTH tagged", deep, "seen from outside", len(seen_outside), flush=True)
 body.data.attributes.new("_INNER", "FLOAT", "POINT").data.foreach_set("value", inner_tag)
 attribute = body.data.attributes.new("_LIPCORNER", "FLOAT", "POINT")
 attribute.data.foreach_set("value", corner)
 print("LIP LINE verts", tag_lip_line(body), flush=True)
 rig.animation_data.action = None
 scene.frame_set(0)
+# Back to the sculpted shape. The body keeps each vertex's shift (_SEAM), so the app can measure from the lip seam.
+body.data.attributes.new("_SEAM", "FLOAT", "POINT").data.foreach_set("value", [seam_drop(v.co) for v in body.data.vertices])
+for part in (body, tongue, mouth_obj, *(o for o in scene.objects if o.name.startswith("Teeth"))):
+    flatten(part.data, -1)
 print("MOUTH LINING faces", stretched, flush=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "assets/processed/cat-rig.blend"))
 bpy.ops.export_scene.gltf(
