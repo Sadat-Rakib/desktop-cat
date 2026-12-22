@@ -146,27 +146,68 @@ tail_points = [
 # and it read as unnatural. Shorten every segment along its own direction, keeping each vertex's offset from the
 # segment, so the tail keeps its thickness and joins the rump unchanged.
 TAIL_SCALE = .80
-tail_old = [Vector(p) for p in tail_points]
+tail_body = next(o for o in meshes if o.name == "G-chest001")
+rough = [Vector(p) for p in tail_points]
+# Two joints per measured segment, so the tail bends in a smooth curve and not in six straight pieces.
+tail_old = [p for a, b in zip(rough, rough[1:]) for p in (a, (a + b) / 2)] + [rough[-1]]
+
+def on_tail(co, line):
+    """(distance, segment, position on it) of the closest point of the tail's centre line; past its tip t exceeds 1."""
+    best = None
+    for i, (a, b) in enumerate(zip(line, line[1:])):
+        d = b - a
+        t = (co - a).dot(d) / d.length_squared
+        t = max(0., t) if i == len(line) - 2 else min(1., max(0., t))
+        gap = (co - a - d * t).length
+        if best is None or gap < best[0]:
+            best = (gap, i, t)
+    return best
+
+# Pull the hand-measured line onto the true middle of the tail, then measure its thickness along the way.
+free = [v.co.copy() for v in tail_body.data.vertices if v.co.x < -.262]
+for _ in range(6):
+    near = [[] for _ in tail_old]
+    for co in free:
+        gap, i, t = on_tail(co, tail_old)
+        near[round(i + min(1., t))].append(co)
+    for k in range(3, len(tail_old) - 1):
+        if len(near[k]) > 8:
+            lows, highs = [min(c[a] for c in near[k]) for a in range(3)], [max(c[a] for c in near[k]) for a in range(3)]
+            tail_old[k] = tail_old[k].lerp(sum(near[k], Vector()) / len(near[k]), .5).lerp(
+                Vector([(a + b) / 2 for a, b in zip(lows, highs)]), .2)
+    tail_old = tail_old[:3] + [(tail_old[k - 1] + tail_old[k] * 4 + tail_old[k + 1]) / 6 for k in range(3, len(tail_old) - 1)] + tail_old[-1:]
+STATIONS = 24
+rings = [[] for _ in range(STATIONS + 1)]
+for co in free:
+    gap, i, t = on_tail(co, tail_old)
+    rings[round((i + min(1., t)) / (len(tail_old) - 1) * STATIONS)].append(gap)
+thick = [sum(r) / len(r) if r else None for r in rings]
+print("TAIL thickness mm", [t and round(t * 1000, 1) for t in thick], flush=True)
+root_thick = next(t for k, t in enumerate(thick) if t and k >= STATIONS // 5)
+def wanted(u):                                         # full at the root, slimming evenly to a rounded tip
+    return root_thick * (1.10 - .46 * u)
+def measured(u):
+    k = min(STATIONS - 1, int(u * STATIONS))
+    a, b = thick[k] or wanted(u), thick[k + 1] or wanted(u)
+    return a + (b - a) * (u * STATIONS - k)
+
 tail_new = [tail_old[0]]
 for a, b in zip(tail_old, tail_old[1:]):
     tail_new.append(tail_new[-1] + (b - a) * TAIL_SCALE)
-tail_body = next(o for o in meshes if o.name == "G-chest001")
 moved = 0
 for v in tail_body.data.vertices:
     if v.co.x > -.185:
         continue
-    best = None
-    for i, (a, b) in enumerate(zip(tail_old, tail_old[1:])):
-        d = b - a
-        t = (v.co - a).dot(d) / d.length_squared
-        t = max(0., t) if i == len(tail_old) - 2 else min(1., max(0., t))
-        gap = (v.co - a - d * t).length
-        if best is None or gap < best[0]:
-            best = (gap, i, t)
-    gap, i, t = best
-    if gap > .045:
+    gap, i, t = on_tail(v.co, tail_old)
+    if gap > .045 and v.co.x > -.262:
         continue
-    v.co += (tail_new[i] - tail_old[i]) + (tail_old[i + 1] - tail_old[i]) * (t * (TAIL_SCALE - 1))
+    u = (i + min(1., t)) / (len(tail_old) - 1)
+    ease = min(1., max(0., (u - .10) / .15))           # the root keeps its own shape where it joins the rump
+    girth = 1 + ease * (min(1.6, max(.5, wanted(u) / measured(u))) - 1)
+    if u > .95:
+        girth = min(girth, 1.)                         # the tip's own end cap stays round
+    centre = tail_old[i] + (tail_old[i + 1] - tail_old[i]) * t
+    v.co = tail_new[i] + (tail_new[i + 1] - tail_new[i]) * t + (v.co - centre) * girth
     moved += 1
 tail_body.data.update()
 print("tail vertices shortened:", moved)
@@ -263,8 +304,11 @@ def weights_for(p, mesh_name):
             if lid:
                 mix(weights, lid, {name: 1})
     if x < -.192:
-        tail = 1-smooth(-.233,-.192,x)
-        mix(weights, tail, chain(p,[f"Tail{i}" for i in range(1,7)]))
+        # Only the tail itself: the rump below its root belongs to the hips, or it swells out behind when the tail lifts.
+        names = [f"Tail{i}" for i in range(1, len(tail_points))]
+        away = min(project(p, *rest[name])[0] for name in names) ** .5
+        tail = max((1-smooth(-.233,-.192,x)) * (1-smooth(.019,.034,away)), 1-smooth(-.275,-.255,x))
+        mix(weights, tail, chain(p, names))
     if z < .244:
         side = "L" if y > .011 else "R"
         fore = x > -.004
